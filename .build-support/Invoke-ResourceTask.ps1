@@ -106,7 +106,10 @@ try {
         $env:DEV_RESOURCE_BATCH_PATH = $BatchPath
         & $env:ComSpec /d /s /c '"%DEV_RESOURCE_BATCH_PATH%" %DEV_RESOURCE_BATCH_ARGS%'
     } elseif ($ScriptPath) {
-        & $ScriptPath @ScriptParameters @ExtraArguments
+        # Advanced scripts have no $args, so callers can forward $null; dropping it keeps
+        # that null from binding positionally to a parameter with a default value.
+        $forwardedArguments = @($ExtraArguments | Where-Object { $null -ne $_ })
+        & $ScriptPath @ScriptParameters @forwardedArguments
     } else { throw 'A batch or PowerShell entry point is required.' }
     $result = $global:LASTEXITCODE
 } finally {
