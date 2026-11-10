@@ -33,13 +33,14 @@ from qgis.PyQt.QtWidgets import (
 from qgis.core import QgsApplication, QgsTask
 
 from .cache import ProjectCache
-from .catalog import ProjectCatalog, display_name
+from .catalog import ProjectCatalog, display_name, with_cached_names
 from .config import load_oauth_config
 from .credential_store import QgisCredentialStore
 from .drive_client import DriveClient
 from .flows import connect_and_list
 from .i18n import Translator
-from .layers import open_project_layers
+from .layers import open_project_layers, project_crs, pending_raster_count
+from .materials_dialog import ProjectMaterialsDialog
 from .oauth import authorize_interactive, refresh_access_token
 from .sync_service import SyncService
 
@@ -114,7 +115,10 @@ class LithicaDriveDock(QDockWidget):
         self.projects = []
         self.catalog = ProjectCatalog()
         self._is_connected = False
+        self._downloaded_project = None
         self._build_ui()
+        from qgis.core import QgsProject
+        QgsProject.instance().crsChanged.connect(self._update_crs_summary)
         self._update_connection()
 
     def _build_ui(self):
@@ -170,6 +174,25 @@ class LithicaDriveDock(QDockWidget):
         layout_projects.addWidget(self.download_button)
         layout.addWidget(group_projects)
 
+        group_materials = QGroupBox(self.tr.text("materials"))
+        materials_layout = QVBoxLayout(group_materials)
+        self.materials_project = QLabel(self.tr.text("download_for_materials"))
+        self.materials_project.setTextFormat(Qt.PlainText)
+        self.materials_project.setWordWrap(True)
+        materials_layout.addWidget(self.materials_project)
+        self.crs_summary = QLabel()
+        self.crs_summary.setTextFormat(Qt.PlainText)
+        self.crs_summary.setWordWrap(True)
+        materials_layout.addWidget(self.crs_summary)
+        self.use_project_crs = QPushButton(self.tr.text("use_project_crs"))
+        self.use_project_crs.setEnabled(False)
+        self.use_project_crs.clicked.connect(self._use_project_crs)
+        materials_layout.addWidget(self.use_project_crs)
+        self.materials_button = QPushButton(self.tr.text("view_materials"))
+        self.materials_button.setEnabled(False)
+        materials_layout.addWidget(self.materials_button)
+        layout.addWidget(group_materials)
+
         # Grupo: Avanzado
         group_advanced = QGroupBox(self.tr.text("advanced_group"))
         layout_advanced = QVBoxLayout(group_advanced)
@@ -198,9 +221,13 @@ class LithicaDriveDock(QDockWidget):
         self.search_input.textChanged.connect(self._queue_project_filter)
         self.download_button.clicked.connect(self.download_selected)
         self.clear_button.clicked.connect(self.clear_cache)
+        self.materials_button.clicked.connect(self.show_materials)
         self.about_button.clicked.connect(self.show_about_dialog)
 
     def _set_busy(self, busy):
+        self.use_project_crs.setEnabled(not busy and self._downloaded_project is not None
+                                        and project_crs(self._downloaded_project).isValid())
+        self.materials_button.setEnabled(not busy and self._downloaded_project is not None)
         for button in (
             self.connect_button,
             self.disconnect_button,
@@ -249,7 +276,11 @@ class LithicaDriveDock(QDockWidget):
             if exception:
                 self.status.setText(str(exception))
                 return
-            completed(result)
+            try:
+                completed(result)
+            except Exception as error:
+                self.status.setText(str(error))
+                return
             self._update_connection()
 
         task = QgsTask.fromFunction(description, execute, on_finished=finished)
@@ -288,7 +319,7 @@ class LithicaDriveDock(QDockWidget):
         )
 
     def _projects_loaded(self, projects):
-        self.projects = list(projects)
+        self.projects = with_cached_names(projects, self.cache.project_names())
         self.catalog.replace(self.projects)
         self._apply_project_filter()
         if not self.projects:
@@ -330,13 +361,72 @@ class LithicaDriveDock(QDockWidget):
             return
         self._run_task(
             self.tr.text("task_download"),
-            lambda: self.sync.download_project(self._active_token(), remote),
-            lambda result: open_project_layers(self.iface, result),
+            lambda: self._download_with_rasters(remote),
+            self._project_downloaded,
         )
+
+    def _download_with_rasters(self, remote):
+        result = self.sync.download_project(self._active_token(), remote)
+        from .rasters import prepare_mapper_rasters
+        prepare_mapper_rasters(result)
+        return result
+
+    def _project_downloaded(self, result):
+        self._downloaded_project = result
+        self.materials_project.setText(result.project_name)
+        self.materials_button.setEnabled(True)
+        self._projects_loaded(self.projects)
+        open_project_layers(self.iface, result)
+        self._update_crs_summary()
+
+    def _update_crs_summary(self):
+        from qgis.core import QgsProject
+        if self._downloaded_project is None:
+            self.crs_summary.clear()
+            self.use_project_crs.setEnabled(False)
+            return
+        declared = project_crs(self._downloaded_project)
+        self.use_project_crs.setEnabled(declared.isValid())
+        current = QgsProject.instance()
+        native = sorted({layer.crs().authid() or layer.crs().description()
+                         for layer in current.mapLayers().values()
+                         if layer.customProperty("lithica/projectId", "") == self._downloaded_project.project_id
+                         and layer.isSpatial()})
+        self.crs_summary.setText(self.tr.text("crs_summary").format(
+            declared=declared.authid() or declared.description() or self.tr.text("crs_unknown"),
+            view=current.crs().authid() or current.crs().description(),
+            layers=", ".join(native) or self.tr.text("crs_unknown"),
+        ))
+        pending = pending_raster_count(self._downloaded_project)
+        if pending:
+            self.crs_summary.setText(self.crs_summary.text() + "\n" + self.tr.text("pending_rasters").format(count=pending))
+
+    def _use_project_crs(self):
+        from qgis.core import QgsProject
+        if self._downloaded_project is None:
+            return
+        declared = project_crs(self._downloaded_project)
+        if declared.isValid():
+            QgsProject.instance().setCrs(declared)
+            self.iface.mapCanvas().refresh()
+            self._update_crs_summary()
+
+    def show_materials(self):
+        if self._downloaded_project is None:
+            return
+        try:
+            dialog = ProjectMaterialsDialog(self._downloaded_project, self.tr, self)
+            dialog.exec_()
+        except Exception as error:
+            self.status.setText(str(error))
 
     def clear_cache(self):
         self.cache.clear_path(self.cache.root)
         self.cache.root.mkdir(parents=True, exist_ok=True)
+        self._downloaded_project = None
+        self._update_crs_summary()
+        self.materials_button.setEnabled(False)
+        self.materials_project.setText(self.tr.text("download_for_materials"))
         self.status.setText(self.tr.text("ready"))
 
     def show_about_dialog(self):

@@ -27,6 +27,7 @@ class ProjectFile:
     md5_checksum: str | None = None
     source_product: str = "explorer"
     project_name: str | None = None
+    project_id: str | None = None
 
 
 @dataclass(frozen=True)

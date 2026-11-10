@@ -57,6 +57,13 @@ def test_lists_only_lithica_zip_files():
                                 "appProperties": {"projectName": "Regional Map"},
                             },
                             {
+                                "id": "named-explorer",
+                                "name": "Estación 1.zip",
+                                "modifiedTime": "2026-06-29T10:00:00Z",
+                                "size": "40",
+                                "parents": ["explorer-folder"],
+                            },
+                            {
                                 "id": "f3",
                                 "name": "lithica-project-legacy.zip",
                                 "modifiedTime": "2026-06-26T10:00:00Z",
@@ -77,16 +84,19 @@ def test_lists_only_lithica_zip_files():
     files = DriveClient(opener=opener).list_projects("token")
 
     assert [item.name for item in files] == [
+        "Estación 1.zip",
         "lithica-project-m1.zip",
         "lithica-project-p1.zip",
         "lithica-project-legacy.zip",
     ]
     assert [item.source_product for item in files] == [
+        "explorer",
         "mapper",
         "explorer",
         "explorer",
     ]
     assert [item.project_name for item in files] == [
+        None,
         "Regional Map",
         "Project One",
         None,

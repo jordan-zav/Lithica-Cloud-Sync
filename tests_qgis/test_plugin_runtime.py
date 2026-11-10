@@ -73,6 +73,7 @@ def main():
                 project_id="runtime-test",
                 project_name="Runtime Test",
                 geopackage=path,
+                product="explorer",
             )
             iface = FakeIface()
             layers = open_project_layers(iface, extracted)

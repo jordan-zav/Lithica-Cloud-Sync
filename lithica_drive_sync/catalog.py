@@ -14,9 +14,16 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import unicodedata
+from dataclasses import replace
 
 from .config import PROJECT_PREFIX
 from .models import ProjectFile
+
+
+def with_cached_names(projects, names):
+    return [replace(project, project_name=names[project.id])
+            if not project.project_name and project.id in names else project
+            for project in projects]
 
 
 def display_name(project: ProjectFile) -> str:

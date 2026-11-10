@@ -30,6 +30,9 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 - Apertura automática de todas las capas disponibles en el GeoPackage.
 - Grupos separados para Explorer y Mapper dentro del árbol de capas de QGIS.
 - Caché local reemplazable para actualizar proyectos descargados.
+- Detección de ZIP con nombre de proyecto (por ejemplo, Estación 1.zip), además del formato antiguo. La identidad y el producto se validan contra el manifiesto descargado; no es necesario renombrar archivos en Drive.
+- Restauración en memoria de texturas SVG embebidas para versiones de QGIS que muestran interrogaciones al renderizar el formato hexadecimal del estilo. El GeoPackage descargado se conserva intacto.
+- Visor del material del respaldo: estaciones, fichas de adquisición, notas y adjuntos, con búsqueda y vista previa de fotos originales o rotuladas.
 
 ## Instalación
 
@@ -48,6 +51,23 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 4. Selecciona un proyecto identificado como Explorer o Mapper.
 5. Pulsa Descargar y abrir.
 6. Las capas aparecerán bajo el grupo correspondiente en QGIS.
+7. En Material del proyecto, pulsa Ver datos de adquisición y adjuntos. El nombre mostrado identifica el último proyecto descargado en esta sesión, aunque cambies la selección de Drive.
+8. Selecciona una estación para consultar sus campos y despliega sus adjuntos para ver fotos originales o rotuladas. Haz clic en una foto para ampliarla con zoom. Los videos y audios se abren en un reproductor con pausa, avance y volumen; si el formato no es compatible con el equipo, puedes abrirlo en la aplicación predeterminada.
+9. Fotos, videos y audios reúne el material audiovisual del proyecto, con iconos diferentes y grupos por tipo. Otros archivos contiene documentos, tablas, GeoPackage y los demás archivos incluidos, sin duplicar allí el material audiovisual.
+
+El visor consulta la copia descargada y funciona sin nuevas consultas a Drive durante esa sesión. No modifica las observaciones ni envía ediciones a las apps. Los archivos ausentes se indican como no disponibles; los mapas o imágenes que no se incluyeron en el respaldo no pueden recuperarse desde el visor. En respaldos de Mapper sin observaciones.json se muestra la información del proyecto y los archivos incluidos.
+
+## Sistemas de coordenadas
+
+El respaldo guarda el SRC del proyecto en manifest.json y cada capa declara su SRC propio dentro del GeoPackage. Pueden ser diferentes: por ejemplo, el proyecto puede usar UTM 18S y sus capas guardar coordenadas WGS 84 en grados. El plugin conserva el SRC y las coordenadas de cada capa; QGIS transforma su representación en el mapa.
+
+Al importar en un mapa vacío, el plugin aplica el SRC válido declarado para el proyecto Lithica. Si el mapa ya tiene capas, conserva su SRC actual. El panel muestra el SRC de Lithica, el del mapa QGIS y los de las capas, y ofrece Usar SRC del proyecto en el mapa para cambiar la representación explícitamente.
+
+También se consultan las definiciones personalizadas del manifiesto o del registro de SRC del GeoPackage. Una capa espacial sin SRC definido se rechaza antes de cambiar las capas del mapa. Los proyectos se distinguen por producto e identificador, aunque tengan el mismo nombre; reimportar un proyecto renombrado reemplaza su grupo y conserva las capas ajenas del usuario.
+
+La importación automática también coloca los ráster de Mapper con georreferenciación proyectiva de cuatro puntos y los rectángulos, incluidos los definidos con perspectiva en la imagen. Se utiliza la imagen renderizada incluida en el respaldo y se genera una copia GeoTIFF con su SRC, transparencia y visibilidad. Los archivos originales permanecen intactos. La preparación se realiza en la tarea de descarga y utiliza una caché con bloqueo por imagen para evitar conflictos entre procesos.
+
+La georreferenciación por malla poligonal todavía no se importa automáticamente. Tampoco se colocan imágenes con controles singulares, SRC indefinido, dimensiones inconsistentes o superiores al límite de 40 millones de píxeles de entrada/salida. El panel y la barra de mensajes indican los registros que quedaron pendientes; sus archivos se conservan disponibles en el visor.
 
 ## Seguridad
 

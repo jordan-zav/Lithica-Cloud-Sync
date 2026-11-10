@@ -17,6 +17,8 @@ import json
 import shutil
 from pathlib import Path
 
+from .paths import filesystem_path
+
 
 class CacheError(ValueError):
     pass
@@ -29,14 +31,14 @@ class ProjectCache:
 
     def project_root(self, project_id: str) -> Path:
         safe = "".join(c for c in project_id if c.isalnum() or c in "._-")
-        if not safe:
+        if not safe or safe != project_id or safe in (".", ".."):
             raise CacheError("Invalid project id")
         return self.root / safe
 
     def prepare_pending(self, project_id: str) -> Path:
         pending = self.project_root(project_id) / "pending"
         if pending.exists():
-            shutil.rmtree(pending)
+            shutil.rmtree(filesystem_path(pending))
         pending.mkdir(parents=True)
         return pending
 
@@ -47,7 +49,7 @@ class ProjectCache:
             raise CacheError("Pending project does not exist")
         previous = project / "previous"
         if previous.exists():
-            shutil.rmtree(previous)
+            shutil.rmtree(filesystem_path(previous))
         if current.exists():
             current.rename(previous)
         try:
@@ -57,7 +59,7 @@ class ProjectCache:
                 previous.rename(current)
             raise
         if previous.exists():
-            shutil.rmtree(previous)
+            shutil.rmtree(filesystem_path(previous))
         return current
 
     def save_state(self, project_id: str, state: dict) -> None:
@@ -72,4 +74,20 @@ class ProjectCache:
         if resolved != self.root and self.root not in resolved.parents:
             raise CacheError("Refusing to clear a path outside cache")
         if resolved.exists():
-            shutil.rmtree(resolved, ignore_errors=True)
+            shutil.rmtree(filesystem_path(resolved), ignore_errors=True)
+
+    def project_names(self) -> dict[str, str]:
+        """Resolve private Drive metadata from already downloaded manifests."""
+        names = {}
+        for state_path in self.root.glob("*/state.json"):
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                manifest_path = state_path.parent / "current" / "manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                file_id = state.get("driveFileId")
+                name = manifest.get("projectName")
+                if isinstance(file_id, str) and isinstance(name, str) and name.strip():
+                    names[file_id] = name.strip()
+            except (OSError, ValueError, AttributeError):
+                continue
+        return names

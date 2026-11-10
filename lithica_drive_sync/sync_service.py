@@ -18,7 +18,9 @@ import shutil
 
 from .archive import validate_and_extract
 from .cache import ProjectCache
+from .config import PROJECT_PREFIX
 from .models import ExtractedProject, ProjectFile
+from .paths import filesystem_path
 
 
 class SyncError(RuntimeError):
@@ -33,8 +35,14 @@ class SyncService:
     def download_project(
         self, access_token: str, remote: ProjectFile
     ) -> ExtractedProject:
-        inferred_id = remote.name.removeprefix("lithica-project-").removesuffix(".zip")
-        pending = self.cache.prepare_pending(inferred_id)
+        expected_id = remote.project_id
+        if not expected_id and remote.name.startswith(PROJECT_PREFIX) and remote.name.endswith(".zip"):
+            expected_id = remote.name[len(PROJECT_PREFIX):-4]
+        # appProperties can be private to the uploading OAuth application. For
+        # named ZIPs without visible metadata, trust the validated manifest ID.
+        staging_id = "d-" + hashlib.sha256(remote.id.encode("utf-8")).hexdigest()[:24]
+        pending = self.cache.prepare_pending(staging_id)
+        canonical_pending = None
         zip_path = pending / "project.zip"
         try:
             self.drive_client.download(access_token, remote, zip_path)
@@ -44,16 +52,22 @@ class SyncService:
                 if actual.lower() != remote.md5_checksum.lower():
                     raise SyncError("Downloaded file checksum does not match Drive")
             extracted = validate_and_extract(zip_path, pending / "content")
-            if extracted.project_id != inferred_id:
+            if expected_id and extracted.project_id != expected_id:
                 raise SyncError("Project identity does not match the Drive filename")
+            if extracted.product != remote.source_product:
+                raise SyncError("Project product does not match the Drive folder")
             zip_path.unlink(missing_ok=True)
             content = pending / "content"
+            canonical_pending = (pending if extracted.project_id == staging_id
+                                 else self.cache.prepare_pending(extracted.project_id))
             for child in list(content.iterdir()):
-                child.replace(pending / child.name)
+                child.replace(canonical_pending / child.name)
             content.rmdir()
-            current = self.cache.promote(inferred_id)
+            if pending != canonical_pending:
+                pending.rmdir()
+            current = self.cache.promote(extracted.project_id)
             self.cache.save_state(
-                inferred_id,
+                extracted.project_id,
                 {
                     "driveFileId": remote.id,
                     "modifiedTime": remote.modified_time.isoformat(),
@@ -71,5 +85,7 @@ class SyncService:
             )
         except Exception:
             if pending.exists():
-                shutil.rmtree(pending)
+                shutil.rmtree(filesystem_path(pending))
+            if canonical_pending is not None and canonical_pending.exists():
+                shutil.rmtree(filesystem_path(canonical_pending))
             raise

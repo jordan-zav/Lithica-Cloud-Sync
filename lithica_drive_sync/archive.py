@@ -19,6 +19,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from .models import ExtractedProject
+from .paths import filesystem_path
 
 SUPPORTED_SCHEMAS = {
     "explorer": "lithica.drive.sync.v1",
@@ -86,7 +87,7 @@ def validate_and_extract(
         if destination.exists():
             shutil.rmtree(destination)
         destination.mkdir(parents=True)
-        archive.extractall(destination)
+        archive.extractall(filesystem_path(destination))
     return ExtractedProject(
         project_id=project_id,
         project_name=project_name,

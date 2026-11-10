@@ -20,7 +20,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from .config import FOLDER_NAMES, PROJECT_PREFIX
+from .config import FOLDER_NAMES
 from .models import ProjectFile
 
 
@@ -72,7 +72,9 @@ class DriveClient:
         result = []
         for row in rows:
             name = str(row.get("name", ""))
-            if not name.startswith(PROJECT_PREFIX) or not name.endswith(".zip"):
+            # Explorer now uses human-readable names, e.g. Estación 1.zip.
+            # The folder identifies candidates; the downloaded manifest validates them.
+            if not name.lower().endswith(".zip"):
                 continue
             product = next(
                 (
@@ -98,6 +100,7 @@ class DriveClient:
                     md5_checksum=row.get("md5Checksum"),
                     source_product=product,
                     project_name=project_name or None,
+                    project_id=(row.get("appProperties") or {}).get("projectId") or None,
                 )
             )
         return sorted(result, key=lambda item: item.modified_time, reverse=True)

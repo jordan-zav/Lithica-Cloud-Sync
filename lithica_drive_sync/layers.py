@@ -14,22 +14,163 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from pathlib import Path
+import base64
+import json
+import sqlite3
+from contextlib import closing
 
 
-def open_project_layers(iface, extracted):
-    from qgis.core import QgsDataProvider, QgsProject, QgsVectorLayer
+def project_crs(extracted):
+    """Read the project's display CRS separately from each layer's storage CRS."""
+    from qgis.core import QgsCoordinateReferenceSystem
+
+    root = Path(getattr(extracted, "root", Path(extracted.geopackage).parent))
+    try:
+        path = root / "manifest.json"
+        if path.stat().st_size > 1024 * 1024:
+            return QgsCoordinateReferenceSystem()
+        manifest = json.loads(path.read_text(encoding="utf-8-sig"))
+        code = manifest.get("crsCode")
+        if not isinstance(code, str):
+            return QgsCoordinateReferenceSystem()
+        crs = QgsCoordinateReferenceSystem(code)
+        if crs.isValid():
+            return crs
+
+        def from_definition(value):
+            result = QgsCoordinateReferenceSystem()
+            if isinstance(value, str) and len(value) <= 1024 * 1024:
+                value = value.strip()
+                if value.startswith("+proj="):
+                    result.createFromProj(value)
+                elif value.startswith(("PROJCS[", "GEOGCS[", "PROJCRS[", "GEODCRS[", "BOUNDCRS[", "COMPOUNDCRS[")):
+                    result.createFromWkt(value)
+            return result
+
+        definition = manifest.get("crsDefinition")
+        if not definition and manifest.get("coordinateMode", manifest.get("coordinateDisplayMode")) == "projected":
+            definition = manifest.get("projectedDefinition")
+        crs = from_definition(definition)
+        if crs.isValid():
+            return crs
+        # A private authority code can be registered locally in the GeoPackage
+        # even though the desktop EPSG database does not know it.
+        authority, separator, number = code.partition(":")
+        if separator and number.isdigit():
+            with closing(sqlite3.connect(Path(extracted.geopackage).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                row = db.execute(
+                    "SELECT definition FROM gpkg_spatial_ref_sys WHERE "
+                    "(organization=? AND organization_coordsys_id=?) OR srs_id=? "
+                    "ORDER BY CASE WHEN organization=? THEN 0 ELSE 1 END LIMIT 1",
+                    (authority, int(number), int(number), authority),
+                ).fetchone()
+                if row:
+                    return from_definition(row[0])
+        return crs
+    except (OSError, ValueError, AttributeError, sqlite3.Error):
+        return QgsCoordinateReferenceSystem()
+
+
+def pending_raster_count(extracted):
+    """Return the unresolved registrations from the current import, if loaded."""
+    from qgis.core import QgsProject, QgsLayerTreeGroup
+
+    parent = QgsProject.instance().layerTreeRoot().findGroup("Lithica Mapper" if extracted.product == "mapper" else "Lithica Explorer")
+    if parent is not None:
+        counts = [child.customProperty("lithica/pendingRasterCount", -1) for child in parent.children()
+                  if isinstance(child, QgsLayerTreeGroup) and child.customProperty("lithica/projectId", "") == extracted.project_id]
+        if counts and all(count >= 0 for count in counts):
+            return sum(counts)
+    try:
+        with closing(sqlite3.connect(Path(extracted.geopackage).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lithica_raster_layers'").fetchone()
+            return db.execute("SELECT count(*) FROM lithica_raster_layers").fetchone()[0] if exists else 0
+    except (OSError, sqlite3.Error):
+        return 0
+
+
+def undefined_native_crs(extracted):
+    """OGR may supply a guessed geographic CRS for GeoPackage SRS 0/-1."""
+    try:
+        with closing(sqlite3.connect(Path(extracted.geopackage).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            rows = db.execute(
+                "SELECT g.table_name,g.srs_id,s.definition FROM gpkg_geometry_columns g "
+                "LEFT JOIN gpkg_spatial_ref_sys s ON s.srs_id=g.srs_id"
+            )
+            return {name for name, identity, definition in rows
+                    if identity in (None, -1, 0) or not definition or definition.strip().lower() == "undefined"}
+    except sqlite3.Error as error:
+        raise RuntimeError("Cannot validate the stored GeoPackage layer CRS") from error
+
+
+def restore_embedded_svg_fills(layer):
+    """Give QGIS' SVG cache an inline source when a QML fill stores hex data.
+
+    SVGFill's render path uses svgFilePath even for its QByteArray constructor
+    in QGIS 3.44. Converting the same bytes to an inline URI preserves the
+    embedded texture without modifying the source GeoPackage or writing files.
+    """
+    from qgis.core import QgsRenderContext, QgsVectorLayer
+
+    if not isinstance(layer, QgsVectorLayer):
+        return 0
+    renderer = layer.renderer()
+    if renderer is None:
+        return 0
+    repaired = 0
+
+    def visit(symbol):
+        nonlocal repaired
+        for symbol_layer in symbol.symbolLayers():
+            if symbol_layer.layerType() == "SVGFill" and not symbol_layer.svgFilePath():
+                data = symbol_layer.properties().get("data", "")
+                if data:
+                    try:
+                        svg = bytes.fromhex(data)
+                    except ValueError:
+                        continue
+                    if svg:
+                        symbol_layer.setSvgFilePath("base64:" + base64.b64encode(svg).decode("ascii"))
+                        repaired += 1
+            child = symbol_layer.subSymbol()
+            if child is not None:
+                visit(child)
+
+    for symbol in renderer.symbols(QgsRenderContext()):
+        visit(symbol)
+    if repaired:
+        layer.triggerRepaint()
+    return repaired
+
+
+def open_project_layers(iface, extracted, raster_cache=None):
+    from qgis.core import QgsDataProvider, QgsProject, QgsVectorLayer, QgsLayerTreeGroup
 
     project = QgsProject.instance()
+    was_empty = not project.mapLayers()
+    declared_crs = project_crs(extracted)
     root = project.layerTreeRoot()
     product_name = "Lithica Mapper" if extracted.product == "mapper" else "Lithica Explorer"
-    parent = root.findGroup(product_name) or root.addGroup(product_name)
-    old = parent.findGroup(extracted.project_name)
-    visible = old.itemVisibilityChecked() if old else True
+    parent = root.findGroup(product_name)
+    old_groups = []
+    if parent is not None:
+        for child in parent.children():
+            if not isinstance(child, QgsLayerTreeGroup):
+                continue
+            identity = child.customProperty("lithica/projectId", "")
+            legacy_match = not identity and any(
+                node.layer() is not None and node.layer().customProperty("lithica/projectId", "") == extracted.project_id
+                for node in child.findLayers()
+            )
+            if identity == extracted.project_id or legacy_match:
+                old_groups.append(child)
+    visible = old_groups[0].itemVisibilityChecked() if old_groups else True
 
     path_str = str(Path(extracted.geopackage))
     temp_layer = QgsVectorLayer(path_str, "temp", "ogr")
     if not temp_layer.isValid():
         raise RuntimeError(f"{extracted.geopackage.name} is not a valid QGIS vector layer")
+    undefined_crs = undefined_native_crs(extracted)
 
     sub_layers = temp_layer.dataProvider().subLayers()
     layers_to_add = []
@@ -43,6 +184,8 @@ def open_project_layers(iface, extracted):
                 vlayer = QgsVectorLayer(uri, name, "ogr")
                 if vlayer.isValid():
                     layers_to_add.append(vlayer)
+                else:
+                    raise RuntimeError(f"Cannot open GeoPackage layer: {name}")
     else:
         # Fallback if no sublayers are returned
         layers_to_add.append(QgsVectorLayer(path_str, extracted.project_name, "ogr"))
@@ -50,18 +193,64 @@ def open_project_layers(iface, extracted):
     if not layers_to_add:
         raise RuntimeError(f"No valid layers found in {extracted.geopackage.name}")
 
-    if old:
+    for layer in layers_to_add:
+        if layer.isSpatial() and (not layer.crs().isValid() or layer.name() in undefined_crs):
+            raise RuntimeError(f"{layer.name()}: invalid or missing layer CRS in GeoPackage")
+
+    from .rasters import load_mapper_rasters
+    raster_layers, raster_issues = load_mapper_rasters(extracted, raster_cache)
+    layers_to_add.extend(raster_layers)
+
+    if parent is None:
+        parent = root.addGroup(product_name)
+    group = parent.addGroup(extracted.project_name)
+    group.setCustomProperty("lithica/projectId", extracted.project_id)
+    group.setCustomProperty("lithica/product", extracted.product)
+    group.setCustomProperty("lithica/pendingRasterCount", len(raster_issues))
+    group.setCustomProperty("lithica/rasterImportIssues", json.dumps(raster_issues))
+
+    def inside_old_groups(node):
+        ancestor = node.parent()
+        while ancestor is not None:
+            if ancestor in old_groups:
+                return True
+            ancestor = ancestor.parent()
+        return False
+
+    external_references = {node.layerId() for node in root.findLayers() if not inside_old_groups(node)}
+    for old in old_groups:
+        owned = [node.layerId() for node in old.findLayers()
+                 if node.layer() is not None and node.layer().customProperty("lithica/projectId", "") == extracted.project_id]
+        for node in list(old.findLayers()):
+            if node.layerId() in owned and node.layerId() in external_references:
+                node.parent().removeChildNode(node)
+        project.removeMapLayers([identity for identity in owned if identity not in external_references])
+        # Preserve unrelated layers that the user may have placed in the group.
+        for child in old.children():
+            group.addChildNode(child.clone())
         parent.removeChildNode(old)
 
-    group = parent.addGroup(extracted.project_name)
-
     for layer in layers_to_add:
+        if isinstance(layer, QgsVectorLayer):
+            restore_embedded_svg_fills(layer)
         layer.setCustomProperty("lithica/projectId", extracted.project_id)
         layer.setCustomProperty("lithica/product", extracted.product)
         project.addMapLayer(layer, False)
-        group.addLayer(layer)
+        node = group.addLayer(layer)
+        if layer.customProperty("lithica/rasterId", ""):
+            node.setItemVisibilityChecked(layer.customProperty("lithica/initialVisibility", True))
 
     group.setItemVisibilityChecked(visible)
+    if was_empty and declared_crs.isValid():
+        # QGIS reprojects for display. Never relabel the stored coordinates or
+        # change the CRS of a map that already contains the user's layers.
+        project.setCrs(declared_crs)
     if iface and layers_to_add:
         iface.setActiveLayer(layers_to_add[0])
+        if group.customProperty("lithica/pendingRasterCount", 0) and hasattr(iface, "messageBar"):
+            from qgis.core import QgsSettings
+            from .i18n import Translator
+            tr = Translator(QgsSettings().value("LithicaDriveSync/language", "en"))
+            iface.messageBar().pushWarning("Lithica Cloud Sync", tr.text("pending_rasters").format(
+                count=group.customProperty("lithica/pendingRasterCount", 0)))
     return layers_to_add
