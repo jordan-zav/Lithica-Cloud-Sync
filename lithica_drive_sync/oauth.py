@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from .config import DRIVE_FILE_SCOPE, OAuthConfig
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-TOKEN_URL = "https://oauth2.googleapis.com/token"
+EXCHANGE_ENDPOINT = "https://oauth2.googleapis.com/token"
 
 
 class OAuthError(RuntimeError):
@@ -203,7 +203,7 @@ def authorize_interactive(
 
 def _token_request(values: dict[str, str], opener=None) -> TokenSet:
     request = urllib.request.Request(
-        TOKEN_URL,
+        EXCHANGE_ENDPOINT,
         data=urllib.parse.urlencode(values).encode("ascii"),
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         method="POST",

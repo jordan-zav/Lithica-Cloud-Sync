@@ -20,7 +20,7 @@
 
 # Lithica Cloud Sync para QGIS
 
-La versión 2.1.0 muestra los proyectos de ambas aplicaciones con nombre, fecha, tamaño y estado, los descarga con progreso y cancelación, conserva copias que se abren sin conexión y ordena fotos, videos y audios por estación. Funciona con QGIS 3 (desde 3.34) y QGIS 4.
+La versión 2.1 muestra los proyectos de ambas aplicaciones con nombre, fecha, tamaño y estado, los descarga con progreso y cancelación, conserva copias que se abren sin conexión y ordena fotos, videos y audios por estación. Funciona con QGIS 3 (desde 3.34) y QGIS 4.
 
 ## Compatibilidad
 

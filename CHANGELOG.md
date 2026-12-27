@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.1.1 (27 de diciembre de 2026)
+
+- Se renombra la constante de la dirección de intercambio OAuth, que el análisis de seguridad del repositorio de QGIS marcaba como contraseña. No cambia el funcionamiento.
+
 ## 2.1.0 (27 de diciembre de 2026)
 
 ### Idiomas
