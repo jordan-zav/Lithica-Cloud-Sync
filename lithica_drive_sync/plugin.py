@@ -61,6 +61,7 @@ class LithicaDriveSyncPlugin:
             self.iface.removePluginVectorMenu("Lithica Cloud Sync", self.action)
             self.iface.removeToolBarIcon(self.action)
         if self.dock is not None:
+            self.dock.cancel_connection()
             self.iface.removeDockWidget(self.dock)
             self.dock.deleteLater()
             self.dock = None

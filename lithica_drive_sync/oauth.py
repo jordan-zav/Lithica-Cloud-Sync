@@ -21,7 +21,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import TCPServer
+from threading import Event
+from time import monotonic
+from http.server import BaseHTTPRequestHandler
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -120,49 +123,76 @@ def refresh_access_token(
     return token
 
 
+class LoginSession:
+    """One browser authorization, with a loopback listener ready before navigation."""
+
+    def __init__(self, config: OAuthConfig, timeout: int = 180):
+        self.verifier, challenge = create_pkce_pair()
+        self.state = secrets.token_urlsafe(32)
+        self.cancelled = Event()
+        self.received = Event()
+        self.deadline = monotonic() + timeout
+        self.code = None
+        self.error = None
+        self.server = TCPServer(("127.0.0.1", 0), self._handle_request)
+        self.server.timeout = 0.25
+        self.redirect_uri = f"http://127.0.0.1:{self.server.server_address[1]}/callback"
+        self.url = build_authorization_url(config, self.redirect_uri, self.state, challenge)
+
+    def _handle_request(self, request, address, server):
+        session = self
+
+        class CallbackHandler(BaseHTTPRequestHandler):
+            timeout = 2
+
+            def do_GET(self):
+                parsed = urllib.parse.urlsplit(self.path)
+                params = urllib.parse.parse_qs(parsed.query)
+                if parsed.path != "/callback" or params.get("state") != [session.state]:
+                    self.send_error(400)
+                    return
+                try:
+                    session.code = parse_callback(self.path, session.state)
+                    body = b"Authorization completed. You may return to QGIS."
+                    self.send_response(200)
+                except OAuthError as error:
+                    session.error = error
+                    body = b"Authorization failed. You may return to QGIS."
+                    self.send_response(400)
+                session.received.set()
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                return
+
+        CallbackHandler(request, address, server)
+
+    def authorize(self, config: OAuthConfig) -> TokenSet:
+        with self.server:
+            while not self.received.is_set():
+                if self.cancelled.is_set():
+                    raise OAuthError("Authorization cancelled")
+                if monotonic() >= self.deadline:
+                    raise OAuthError("Authorization timed out")
+                self.server.handle_request()
+        if self.error:
+            raise self.error
+        if self.cancelled.is_set():
+            raise OAuthError("Authorization cancelled")
+        return exchange_code(config, self.code, self.verifier, self.redirect_uri)
+
+
 def authorize_interactive(
     config: OAuthConfig, timeout: int = 180, browser_open=webbrowser.open
 ) -> TokenSet:
-    verifier, challenge = create_pkce_pair()
-    state = secrets.token_urlsafe(32)
-    result = {}
-
-    class CallbackHandler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            try:
-                result["code"] = parse_callback(self.path, state)
-                body = "Authorization completed. You may return to QGIS."
-                status = 200
-            except OAuthError as error:
-                result["error"] = error
-                body = "Authorization failed. You may return to QGIS."
-                status = 400
-            encoded = body.encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(encoded)))
-            self.end_headers()
-            self.wfile.write(encoded)
-
-        def log_message(self, format, *args):
-            return
-
-    server = HTTPServer(("127.0.0.1", 0), CallbackHandler)
-    server.timeout = timeout
-    redirect_uri = f"http://127.0.0.1:{server.server_port}/callback"
-    url = build_authorization_url(config, redirect_uri, state, challenge)
-    if not browser_open(url):
-        server.server_close()
-        raise OAuthError("The system browser could not be opened")
-    try:
-        server.handle_request()
-    finally:
-        server.server_close()
-    if "error" in result:
-        raise result["error"]
-    if "code" not in result:
-        raise OAuthError("Authorization timed out")
-    return exchange_code(config, result["code"], verifier, redirect_uri)
+    login = LoginSession(config, timeout)
+    with login.server:
+        if not browser_open(login.url):
+            raise OAuthError("The system browser could not be opened")
+        return login.authorize(config)
 
 
 def _token_request(values: dict[str, str], opener=None) -> TokenSet:

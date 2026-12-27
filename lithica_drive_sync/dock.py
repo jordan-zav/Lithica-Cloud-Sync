@@ -13,11 +13,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QEvent, QLocale, QTimer, Qt
-from qgis.PyQt.QtGui import QPixmap
+from qgis.PyQt.QtCore import QEvent, QLocale, QTimer, Qt, QUrl
+from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (
+    QApplication,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -41,7 +43,7 @@ from .flows import connect_and_list
 from .i18n import Translator
 from .layers import open_project_layers, project_crs, pending_raster_count
 from .materials_dialog import ProjectMaterialsDialog
-from .oauth import authorize_interactive, refresh_access_token
+from .oauth import LoginSession, refresh_access_token
 from .sync_service import SyncService
 
 
@@ -137,6 +139,7 @@ class LithicaDriveDock(QDockWidget):
         self.sync = SyncService(self.drive, self.cache)
         self.projects = []
         self.catalog = ProjectCatalog()
+        self._login = None
         self._is_connected = False
         self._downloaded_project = None
         self._build_ui()
@@ -168,6 +171,16 @@ class LithicaDriveDock(QDockWidget):
         self.disconnect_button = QPushButton(self.tr.text("disconnect"))
         row_connect.addWidget(self.connect_button)
         row_connect.addWidget(self.disconnect_button)
+        self.copy_link = QPushButton(self.tr.text("copy_link"))
+        self.cancel_login = QPushButton(self.tr.text("cancel_login"))
+        self.copy_link.clicked.connect(self._copy_login_link)
+        self.cancel_login.clicked.connect(self.cancel_connection)
+        for button in (self.copy_link, self.cancel_login):
+            button.hide()
+            row_connect.addWidget(button)
+        self._login_timer = QTimer(self)
+        self._login_timer.setInterval(150)
+        self._login_timer.timeout.connect(self._check_login)
         layout_account.addLayout(row_connect)
         layout.addWidget(group_account)
 
@@ -283,10 +296,8 @@ class LithicaDriveDock(QDockWidget):
             self.credentials.save(token)
         return token.access_token
 
-    def _run_task(self, description, operation, completed, busy_message=None):
+    def _run_task(self, description, operation, completed):
         self._set_busy(True)
-        if busy_message:
-            self.status.setText(busy_message)
 
         def execute(task):
             return operation()
@@ -308,22 +319,79 @@ class LithicaDriveDock(QDockWidget):
         QgsApplication.taskManager().addTask(task)
 
     def connect_drive(self):
+        if self._login is not None:
+            return
         try:
             config = self._oauth_config()
+            login = LoginSession(config)
         except ConfigError:
             self.status.setText(self.tr.text("oauth_missing"))
             return
-        self._run_task(
-            self.tr.text("task_oauth"),
-            lambda: connect_and_list(authorize_interactive, config, self.drive),
-            self._connected,
-            busy_message=self.tr.text("oauth_sign_in"),
-        )
+        except OSError as error:
+            self.status.setText(str(error))
+            return
 
-    def _connected(self, result):
-        token, projects = result
-        self.credentials.save(token)
-        self._projects_loaded(projects)
+        # Only the loopback wait and Drive requests run off the GUI thread.
+        worker = ThreadPoolExecutor(max_workers=1)
+        try:
+            self._login_result = worker.submit(connect_and_list, login.authorize, config, self.drive)
+        except RuntimeError as error:
+            login.server.server_close()
+            self.status.setText(str(error))
+            return
+        finally:
+            worker.shutdown(wait=False)
+
+        self._login = login
+        self._set_busy(True)
+        self.connect_button.hide()
+        self.disconnect_button.hide()
+        self.copy_link.show()
+        self.cancel_login.show()
+        self._login_timer.start()
+        self.status.setText(self.tr.text("oauth_sign_in"))
+        if not QDesktopServices.openUrl(QUrl.fromEncoded(login.url.encode("ascii"))):
+            self.status.setText(self.tr.text("browser_failed"))
+
+    def _copy_login_link(self):
+        if self._login is not None and not self._login.received.is_set():
+            QApplication.clipboard().setText(self._login.url)
+            self.status.setText(self.tr.text("link_copied"))
+
+    def _reset_login(self):
+        self._login_timer.stop()
+        self._login = None
+        self._login_result = None
+        self.copy_link.hide()
+        self.cancel_login.hide()
+        self.connect_button.show()
+        self.disconnect_button.show()
+        self._set_busy(False)
+        self._update_connection()
+
+    def cancel_connection(self):
+        if self._login is not None:
+            self._login.cancelled.set()
+            self._reset_login()
+
+    def _check_login(self):
+        if self._login is None:
+            return
+        if not self._login_result.done():
+            if self._login.received.is_set() and self.copy_link.isVisible():
+                self.copy_link.hide()
+                self.status.setText(self.tr.text("task_list"))
+            return
+        result = self._login_result
+        self._reset_login()
+        try:
+            token, projects = result.result()
+            self.credentials.save(token)
+            self._update_connection()
+            self._projects_loaded(projects)
+        except Exception as error:
+            self.status.setText(str(error))
+
 
     def disconnect_drive(self):
         self.credentials.clear()
