@@ -134,7 +134,7 @@ def derived_cache():
     if os.name == "nt" and Path("D:/DevResources").is_dir():
         return Path("D:/DevResources/Shared/lithica-cloud-sync/derived-rasters")
     from qgis.PyQt.QtCore import QStandardPaths
-    return Path(QStandardPaths.writableLocation(QStandardPaths.CacheLocation)) / "lithica-cloud-sync/derived-rasters"
+    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)) / "lithica-cloud-sync/derived-rasters"
 
 
 def derive_raster(extracted, metadata, cache=None):

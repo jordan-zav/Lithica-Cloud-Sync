@@ -17,7 +17,7 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 
 - Lithica Explorer con esquema lithica.drive.sync.v1 y observations.gpkg.
 - Lithica Mapper con esquema lithica.drive.sync.v2 y map.gpkg.
-- QGIS 3.34 o posterior.
+- QGIS 3 (desde 3.34) o QGIS 4.
 - Windows, Linux y macOS con acceso a Google Drive mediante OAuth 2.0.
 
 ## Funciones principales

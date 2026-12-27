@@ -27,6 +27,7 @@ about=Lithica Cloud Sync bridges Lithica Explorer and Lithica Mapper projects st
 icon=app_logo_no_name.png
 version=2.0.4
 qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
 author=Jordan Zavaleta
 email=jordanzav@gisgeo.dev
 category=Vector

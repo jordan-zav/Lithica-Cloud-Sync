@@ -59,16 +59,16 @@ class AboutDialog(QDialog):
         logo_path = str(plugin_dir / "app_logo_no_name.png")
         pixmap = QPixmap(logo_path)
         if not pixmap.isNull():
-            logo_label.setPixmap(pixmap.scaledToHeight(80, Qt.SmoothTransformation))
-            logo_label.setAlignment(Qt.AlignCenter)
+            logo_label.setPixmap(pixmap.scaledToHeight(80, Qt.TransformationMode.SmoothTransformation))
+            logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             layout.addWidget(logo_label)
 
         title = QLabel(f"<h2>{tr.text('title')}</h2>")
-        title.setAlignment(Qt.AlignCenter)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
         subtitle = QLabel(f"{tr.text('developed_by')} <b>GisGeo Dev</b>")
-        subtitle.setAlignment(Qt.AlignCenter)
+        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(subtitle)
 
         links = QLabel(
@@ -76,11 +76,11 @@ class AboutDialog(QDialog):
             f"<a href='https://play.google.com/store/apps/details?id=com.gisgeodev.lithicaexplorer' style='text-decoration: none; color: #1976d2;'>{tr.text('download_play')}</a><br><br>"
             f"<a href='https://www.linkedin.com/in/jordan-zav/' style='text-decoration: none; color: #1976d2;'>{tr.text('linkedin')}</a>"
         )
-        links.setAlignment(Qt.AlignCenter)
+        links.setAlignment(Qt.AlignmentFlag.AlignCenter)
         links.setOpenExternalLinks(True)
         layout.addWidget(links)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)
 
@@ -93,7 +93,7 @@ class PanelLogo(QLabel):
     def __init__(self, plugin_dir: Path, parent: QWidget):
         self.plugin_dir = plugin_dir
         super().__init__(parent)
-        self.setAlignment(Qt.AlignCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setContentsMargins(0, 0, 0, 10)
         self._update_logo()
 
@@ -109,7 +109,7 @@ class PanelLogo(QLabel):
         if dark and pixmap.isNull():
             pixmap = QPixmap(str(self.plugin_dir / "app_logo.png"))
         if not pixmap.isNull():
-            self.setPixmap(pixmap.scaledToHeight(60, Qt.SmoothTransformation))
+            self.setPixmap(pixmap.scaledToHeight(60, Qt.TransformationMode.SmoothTransformation))
 
 
 class LithicaDriveDock(QDockWidget):
@@ -193,11 +193,11 @@ class LithicaDriveDock(QDockWidget):
         group_materials = QGroupBox(self.tr.text("materials"))
         materials_layout = QVBoxLayout(group_materials)
         self.materials_project = QLabel(self.tr.text("download_for_materials"))
-        self.materials_project.setTextFormat(Qt.PlainText)
+        self.materials_project.setTextFormat(Qt.TextFormat.PlainText)
         self.materials_project.setWordWrap(True)
         materials_layout.addWidget(self.materials_project)
         self.crs_summary = QLabel()
-        self.crs_summary.setTextFormat(Qt.PlainText)
+        self.crs_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.crs_summary.setWordWrap(True)
         materials_layout.addWidget(self.crs_summary)
         self.use_project_crs = QPushButton(self.tr.text("use_project_crs"))
@@ -221,7 +221,7 @@ class LithicaDriveDock(QDockWidget):
         # Botón de créditos
         self.about_button = QPushButton(self.tr.text("about_button"))
         self.about_button.setObjectName("aboutButton")
-        self.about_button.setCursor(Qt.PointingHandCursor)
+        self.about_button.setCursor(Qt.CursorShape.PointingHandCursor)
         layout.addWidget(self.about_button)
 
         self.setWidget(body)
@@ -432,7 +432,7 @@ class LithicaDriveDock(QDockWidget):
             return
         try:
             dialog = ProjectMaterialsDialog(self._downloaded_project, self.tr, self)
-            dialog.exec_()
+            dialog.exec()
         except Exception as error:
             self.status.setText(str(error))
 
@@ -447,4 +447,4 @@ class LithicaDriveDock(QDockWidget):
 
     def show_about_dialog(self):
         dialog = AboutDialog(self, self.plugin_dir, self.tr)
-        dialog.exec_()
+        dialog.exec()

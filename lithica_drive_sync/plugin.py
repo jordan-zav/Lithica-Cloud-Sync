@@ -17,7 +17,10 @@ from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction
+try:
+    from qgis.PyQt.QtGui import QAction
+except ImportError:
+    from qgis.PyQt.QtWidgets import QAction
 from qgis.core import QgsSettings
 
 from .dock import LithicaDriveDock
@@ -49,7 +52,7 @@ class LithicaDriveSyncPlugin:
     def show_dock(self):
         if self.dock is None:
             self.dock = LithicaDriveDock(self.iface, self.plugin_dir)
-            self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+            self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
         self.dock.show()
         self.dock.raise_()
 

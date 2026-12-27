@@ -25,7 +25,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            image = QImage(800, 600, QImage.Format_RGB32)
+            image = QImage(800, 600, QImage.Format.Format_RGB32)
             image.fill(0xFF00AA00)
             assert image.save(str(root / "photo.png"))
             (root / "voice.m4a").write_bytes(b"dispatch fixture")
@@ -66,8 +66,8 @@ def main():
                     popup.close()
                     return 0
 
-                with patch.object(PhotoDialog, "exec_", inspect_popup):
-                    QTest.mouseClick(dialog.preview, Qt.LeftButton)
+                with patch.object(PhotoDialog, "exec", inspect_popup):
+                    QTest.mouseClick(dialog.preview, Qt.MouseButton.LeftButton)
                 assert len(opened) == 1
                 gallery = dialog.tree.topLevelItem(2)
                 others = dialog.tree.topLevelItem(3)

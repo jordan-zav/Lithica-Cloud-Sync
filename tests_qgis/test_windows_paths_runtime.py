@@ -27,7 +27,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            image = QImage(40, 40, QImage.Format_RGB32)
+            image = QImage(40, 40, QImage.Format.Format_RGB32)
             image.fill(0xFF009900)
             assert image.save(str(root / "source.png"))
             relative = "assets/media/photo-" + "a" * 170 + ".png"

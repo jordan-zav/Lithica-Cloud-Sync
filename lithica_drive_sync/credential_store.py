@@ -65,7 +65,10 @@ class QgisCredentialStore(CredentialStore):
         if not config_id:
             return self._memory.load()
         config = self._config_type()
-        if not self._manager.loadAuthenticationConfig(config_id, config, True):
+        loaded = self._manager.loadAuthenticationConfig(config_id, config, True)
+        if isinstance(loaded, tuple):
+            loaded, config = loaded
+        if not loaded:
             return self._memory.load()
         try:
             payload = json.loads(config.config("password"))
@@ -102,6 +105,8 @@ class QgisCredentialStore(CredentialStore):
             stored = self._manager.updateAuthenticationConfig(config)
         else:
             stored = self._manager.storeAuthenticationConfig(config)
+            if isinstance(stored, tuple):
+                stored, config = stored
         if stored:
             self._settings.setValue(self.SETTINGS_KEY, config.id())
 

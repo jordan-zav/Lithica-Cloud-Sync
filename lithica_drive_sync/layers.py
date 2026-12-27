@@ -144,7 +144,7 @@ def restore_embedded_svg_fills(layer):
 
 
 def open_project_layers(iface, extracted, raster_cache=None):
-    from qgis.core import QgsDataProvider, QgsProject, QgsVectorLayer, QgsLayerTreeGroup
+    from qgis.core import QgsLayerTreeGroup, QgsProject, QgsProviderRegistry, QgsVectorLayer
 
     project = QgsProject.instance()
     was_empty = not project.mapLayers()
@@ -167,31 +167,26 @@ def open_project_layers(iface, extracted, raster_cache=None):
     visible = old_groups[0].itemVisibilityChecked() if old_groups else True
 
     path_str = str(Path(extracted.geopackage))
-    temp_layer = QgsVectorLayer(path_str, "temp", "ogr")
-    if not temp_layer.isValid():
-        raise RuntimeError(f"{extracted.geopackage.name} is not a valid QGIS vector layer")
+    ogr = QgsProviderRegistry.instance().providerMetadata("ogr")
+    if ogr is None:
+        raise RuntimeError("QGIS OGR provider is unavailable")
     undefined_crs = undefined_native_crs(extracted)
 
-    sub_layers = temp_layer.dataProvider().subLayers()
+    sub_layers = ogr.querySublayers(path_str)
     layers_to_add = []
 
     if sub_layers:
         for sub in sub_layers:
-            parts = sub.split(QgsDataProvider.SUBLAYER_SEPARATOR)
-            if len(parts) >= 2:
-                name = parts[1]
-                uri = f"{path_str}|layername={name}"
-                vlayer = QgsVectorLayer(uri, name, "ogr")
-                if vlayer.isValid():
-                    layers_to_add.append(vlayer)
-                else:
-                    raise RuntimeError(f"Cannot open GeoPackage layer: {name}")
+            vlayer = QgsVectorLayer(sub.uri(), sub.name(), "ogr")
+            if not vlayer.isValid():
+                raise RuntimeError(f"Cannot open GeoPackage layer: {sub.name()}")
+            layers_to_add.append(vlayer)
     else:
         # Fallback if no sublayers are returned
-        layers_to_add.append(QgsVectorLayer(path_str, extracted.project_name, "ogr"))
-
-    if not layers_to_add:
-        raise RuntimeError(f"No valid layers found in {extracted.geopackage.name}")
+        layer = QgsVectorLayer(path_str, extracted.project_name, "ogr")
+        if not layer.isValid():
+            raise RuntimeError(f"No valid layers found in {extracted.geopackage.name}")
+        layers_to_add.append(layer)
 
     for layer in layers_to_add:
         if layer.isSpatial() and (not layer.crs().isValid() or layer.name() in undefined_crs):

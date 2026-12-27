@@ -75,7 +75,7 @@ class ClickableImage(QLabel):
         super().__init__(text, parent)
         self._image = QPixmap()
         self._actionable = False
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def setImage(self, pixmap):
         self._image = pixmap
@@ -89,23 +89,23 @@ class ClickableImage(QLabel):
 
     def setActionable(self, enabled):
         self._actionable = enabled
-        self.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if enabled else Qt.CursorShape.ArrowCursor)
 
     def _resize_image(self):
         if not self._image.isNull():
-            self.setPixmap(self._image.scaled(self.contentsRect().size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self.setPixmap(self._image.scaled(self.contentsRect().size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._resize_image()
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton and self._actionable:
+        if event.button() == Qt.MouseButton.LeftButton and self._actionable:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space) and self._actionable:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._actionable:
             self.clicked.emit()
             event.accept()
         else:
@@ -118,14 +118,14 @@ class PhotoView(QGraphicsView):
         scene = QGraphicsScene(self)
         scene.addPixmap(pixmap)
         self.setScene(scene)
-        self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
-        self.setRenderHint(QPainter.SmoothPixmapTransform)
+        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         self._fit = True
 
     def fit_image(self):
         self._fit = True
-        self.fitInView(self.sceneRect(), Qt.KeepAspectRatio)
+        self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
     def zoom(self, factor):
         scale = self.transform().m11() * factor
@@ -155,7 +155,7 @@ class PhotoDialog(QDialog):
         self.resize(min(1200, screen.width() - 60), min(850, screen.height() - 80))
         layout = QVBoxLayout(self)
         title = QLabel(path.name)
-        title.setTextFormat(Qt.PlainText)
+        title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         layout.addWidget(title)
         reader = QImageReader(str(path))
@@ -165,7 +165,7 @@ class PhotoDialog(QDialog):
                 or path.stat().st_size > 32 * 1024 * 1024):
             raise ValueError(tr.text("preview_too_large"))
         if max(size.width(), size.height()) > 4096:
-            reader.setScaledSize(size.scaled(QSize(4096, 4096), Qt.KeepAspectRatio))
+            reader.setScaledSize(size.scaled(QSize(4096, 4096), Qt.AspectRatioMode.KeepAspectRatio))
         image = reader.read()
         if image.isNull():
             raise ValueError(tr.text("photo_read_failed"))
@@ -184,8 +184,8 @@ class PhotoDialog(QDialog):
         hint = QLabel(tr.text("photo_zoom_hint"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.button(QDialogButtonBox.Close).setText(tr.text("close"))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr.text("close"))
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
@@ -216,7 +216,7 @@ class ProjectMaterialsDialog(QDialog):
         self.search.setClearButtonEnabled(True)
         layout.addWidget(self.search)
 
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([tr.text("materials")])
         self.tree.setIconSize(QSize(24, 24))
@@ -226,8 +226,8 @@ class ProjectMaterialsDialog(QDialog):
         right = QWidget()
         details_layout = QVBoxLayout(right)
         self.preview = ClickableImage(tr.text("select_material"))
-        self.preview.setTextFormat(Qt.PlainText)
-        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setTextFormat(Qt.TextFormat.PlainText)
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(240, 220)
         self.preview.setMaximumHeight(440)
         self.preview.setToolTip(tr.text("click_photo"))
@@ -249,11 +249,11 @@ class ProjectMaterialsDialog(QDialog):
         layout.addWidget(splitter, 1)
         self.message = QLabel()
         self.message.setWordWrap(True)
-        self.message.setTextFormat(Qt.PlainText)
+        self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.hide()
         layout.addWidget(self.message)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.button(QDialogButtonBox.Close).setText(self.tr.text("close"))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(self.tr.text("close"))
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.tree.currentItemChanged.connect(self._selected)
@@ -277,11 +277,11 @@ class ProjectMaterialsDialog(QDialog):
                 "other": '<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h8"/>',
             }
             if kind not in drawings:
-                self._icons[kind] = self.style().standardIcon(QStyle.SP_DirIcon)
+                self._icons[kind] = self.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon)
             else:
                 svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#286b9b" stroke-width="1.8" stroke-linejoin="round">' + drawings[kind] + '</svg>').encode()
                 pixmap = QPixmap(48, 48)
-                pixmap.fill(Qt.transparent)
+                pixmap.fill(Qt.GlobalColor.transparent)
                 painter = QPainter(pixmap)
                 QSvgRenderer(svg).render(painter)
                 painter.end()
@@ -291,7 +291,7 @@ class ProjectMaterialsDialog(QDialog):
 
     def _item(self, parent, title, data=None, path=None, kind="folder"):
         item = QTreeWidgetItem(parent, [str(title)])
-        item.setData(0, Qt.UserRole, (data or {}, str(path) if path else None))
+        item.setData(0, Qt.ItemDataRole.UserRole, (data or {}, str(path) if path else None))
         item.setIcon(0, self._icon(kind))
         return item
 
@@ -360,7 +360,7 @@ class ProjectMaterialsDialog(QDialog):
         self.open_button.setEnabled(False)
         if current is None:
             return
-        data, path = current.data(0, Qt.UserRole)
+        data, path = current.data(0, Qt.ItemDataRole.UserRole)
         self._fields(self.details, data)
         self.details.expandToDepth(1)
         self.details.resizeColumnToContents(0)
@@ -390,7 +390,7 @@ class ProjectMaterialsDialog(QDialog):
                     or self._path.stat().st_size > 32 * 1024 * 1024):
                 self.preview.setText(self.tr.text("preview_too_large"))
                 return
-            reader.setScaledSize(size.scaled(QSize(1400, 900), Qt.KeepAspectRatio))
+            reader.setScaledSize(size.scaled(QSize(1400, 900), Qt.AspectRatioMode.KeepAspectRatio))
             image = reader.read()
             if not image.isNull():
                 self.preview.setImage(QPixmap.fromImage(image))
@@ -404,9 +404,9 @@ class ProjectMaterialsDialog(QDialog):
         try:
             if self._kind in ("video", "audio"):
                 from .media_player import MediaDialog
-                MediaDialog(path, self._kind, self.tr, self, autoplay=True).exec_()
+                MediaDialog(path, self._kind, self.tr, self, autoplay=True).exec()
             elif self._kind == "photo":
-                PhotoDialog(path, self.tr, self).exec_()
+                PhotoDialog(path, self.tr, self).exec()
         except (OSError, ValueError) as error:
             self.message.setText(str(error))
             self.message.show()
@@ -437,7 +437,7 @@ class ProjectMaterialsDialog(QDialog):
         query = text.casefold().strip()
 
         def visit(item, ancestor_matches=False):
-            data, _ = item.data(0, Qt.UserRole)
+            data, _ = item.data(0, Qt.ItemDataRole.UserRole)
             matches = ancestor_matches or query in (item.text(0) + json.dumps(data, ensure_ascii=False)).casefold()
             child_matches = [visit(item.child(i), matches) for i in range(item.childCount())]
             visible = matches or any(child_matches)

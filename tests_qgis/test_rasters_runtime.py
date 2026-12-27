@@ -361,7 +361,7 @@ def main():
                             job.start()
                             job.waitForFinished()
                             assert not job.errors(), [error.message for error in job.errors()]
-                            image = job.renderedImage().convertToFormat(QImage.Format_RGBA8888)
+                            image = job.renderedImage().convertToFormat(QImage.Format.Format_RGBA8888)
                             pixels = np.frombuffer(image.constBits().asstring(image.sizeInBytes()), dtype=np.uint8).reshape(image.height(), image.bytesPerLine())
                             count = int(np.count_nonzero(pixels[:, 3::4]))
                             assert count > 1000, "QGIS rendered a blank raster"
