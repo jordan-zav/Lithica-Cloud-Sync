@@ -52,7 +52,7 @@ La versión 2.1.0 muestra los proyectos de ambas aplicaciones con nombre, fecha,
 2. En QGIS abre Complementos, Administrar e instalar complementos, Instalar a partir de ZIP, y elige el archivo.
 3. Abre el panel Lithica Cloud Sync.
 
-Para conectar Google Drive hace falta el archivo oauth_client.json (cliente OAuth de tipo aplicación de escritorio) dentro de la carpeta lithica_drive_sync del perfil de QGIS. El ZIP publicado en GitHub no lo incluye. Una instalación que ya lo tenía lo conserva al actualizar.
+El ZIP de la versión publicada incluye oauth_client.json, el cliente de escritorio con el que se conecta Google Drive. El código fuente del repositorio no lo incluye: quien instale desde el código debe colocar el suyo dentro de lithica_drive_sync.
 
 ## Uso
 
