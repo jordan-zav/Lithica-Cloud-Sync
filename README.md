@@ -2,7 +2,7 @@
 
 Lithica Cloud Sync conecta QGIS con los proyectos sincronizados por Lithica Explorer y Lithica Mapper en Google Drive.
 
-La versión 2.0.4 detecta proyectos de ambas aplicaciones, crea un inventario eficiente con los metadatos de Google Drive y permite buscar localmente sin hacer solicitudes por cada proyecto o pulsación.
+La versión 2.1.0 muestra los proyectos de ambas aplicaciones con nombre, fecha, tamaño y estado, los descarga con progreso y cancelación, y conserva copias que se abren sin conexión. Los cambios están en [CHANGELOG.md](CHANGELOG.md).
 
 
 ## ⚖️ Licencia
@@ -29,7 +29,10 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 - Descarga y validación segura de los archivos ZIP.
 - Apertura automática de todas las capas disponibles en el GeoPackage.
 - Grupos separados para Explorer y Mapper dentro del árbol de capas de QGIS.
-- Caché local reemplazable para actualizar proyectos descargados.
+- Copias locales que se abren sin conexión, lista de recientes y detección de versiones nuevas en Drive. Un archivo idéntico no se descarga otra vez.
+- Barra de progreso con porcentaje y botón Cancelar. Una descarga cancelada o fallida conserva la copia anterior.
+- Zoom automático al proyecto, desactivable, y diagnóstico de la sesión en Configuración.
+- Interfaz en español o inglés según el idioma de QGIS, con selector manual.
 - Detección de ZIP con nombre de proyecto (por ejemplo, Estación 1.zip), además del formato antiguo. La identidad y el producto se validan contra el manifiesto descargado; no es necesario renombrar archivos en Drive.
 - Restauración en memoria de texturas SVG embebidas para versiones de QGIS que muestran interrogaciones al renderizar el formato hexadecimal del estilo. El GeoPackage descargado se conserva intacto.
 - Visor del material del respaldo: estaciones, fichas de adquisición, notas y adjuntos, con búsqueda y vista previa de fotos originales o rotuladas.
@@ -45,17 +48,27 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 
 ## Uso
 
-1. Pulsa Conectar y autoriza tu cuenta de Google Drive.
+1. Pulsa Conectar y autoriza tu cuenta de Google Drive. El panel muestra la cuenta activa.
 2. Pulsa Actualizar lista.
-3. Escribe en el buscador para filtrar localmente el inventario, si lo necesitas.
-4. Selecciona un proyecto identificado como Explorer o Mapper.
-5. Pulsa Descargar y abrir.
-6. Las capas aparecerán bajo el grupo correspondiente en QGIS.
-7. En Material del proyecto, pulsa Ver datos de adquisición y adjuntos. El nombre mostrado identifica el último proyecto descargado en esta sesión, aunque cambies la selección de Drive.
-8. Selecciona una estación para consultar sus campos y despliega sus adjuntos para ver fotos originales o rotuladas. Haz clic en una foto para ampliarla con zoom. Los videos y audios se abren en un reproductor con pausa, avance y volumen; si el formato no es compatible con el equipo, puedes abrirlo en la aplicación predeterminada.
-9. Fotos, videos y audios reúne el material audiovisual del proyecto, con iconos diferentes y grupos por tipo. Otros archivos contiene documentos, tablas, GeoPackage y los demás archivos incluidos, sin duplicar allí el material audiovisual.
+3. Filtra por nombre o por producto. El selector de origen alterna entre Google Drive, En esta computadora y Proyectos recientes.
+4. Selecciona un proyecto y pulsa Descargar y abrir. El botón cambia a Abrir copia local si ya tienes la misma versión, o a Actualizar y abrir si Drive tiene una más reciente.
+5. Las capas aparecen bajo el grupo Lithica Explorer o Lithica Mapper.
+6. El panel resume SRC, capas, fotografías y adjuntos del último proyecto abierto. Pulsa Ver datos de adquisición y adjuntos para consultarlos.
+7. Selecciona una estación para ver sus campos y adjuntos. Las fotos se amplían con zoom; videos y audios se abren en un reproductor o, si el equipo no admite el formato, en la aplicación predeterminada.
 
-El visor consulta la copia descargada y funciona sin nuevas consultas a Drive durante esa sesión. No modifica las observaciones ni envía ediciones a las apps. Los archivos ausentes se indican como no disponibles; los mapas o imágenes que no se incluyeron en el respaldo no pueden recuperarse desde el visor. En respaldos de Mapper sin observaciones.json se muestra la información del proyecto y los archivos incluidos.
+El nombre real de un proyecto puede no estar disponible hasta descargarlo; mientras tanto se muestra una referencia corta. Para actualizar un proyecto, retira primero sus capas del mapa.
+
+### Copias locales y caché
+
+Las copias se guardan en la carpeta del complemento dentro del perfil de QGIS y se pueden abrir sin conexión. Limpiar caché, en Configuración, pide confirmación y conserva los proyectos con capas abiertas. Las ediciones hechas sobre una copia local se pierden al actualizarla o borrarla, y nunca se envían a las apps.
+
+El visor de material no modifica las observaciones. Los archivos que no se incluyeron en el respaldo no se pueden recuperar. En respaldos de Mapper sin observations.json se muestra la información del proyecto y los archivos incluidos.
+
+## Verificación
+
+Las pruebas unitarias se ejecutan con python -m pytest tests. Las comprobaciones de QGIS usan datos sintéticos y un perfil aislado:
+
+    python-qgis tests_qgis/run_isolated.py <carpeta-temporal> test_cloud_panel_runtime.py
 
 ## Sistemas de coordenadas
 
@@ -83,6 +96,6 @@ Para consultas o errores, utiliza el [seguimiento de incidencias](https://github
 
 ## Documentación vigente
 
-[Estado actual, operación y límites](ESTADO_ACTUAL.md) · [Inventario completo de guías y registros](DOCUMENTACION.md).
+[Estado actual, operación y límites](ESTADO_ACTUAL.md) · [Cambios](CHANGELOG.md) · [Inventario completo de guías y registros](DOCUMENTACION.md).
 
-Revisión documental del 26 de octubre de 2026. Las versiones y validaciones de registros antiguos conservan su fecha; no acreditan otra publicación ni una nueva ejecución de pruebas.
+Revisión documental del 26 de diciembre de 2026. Las validaciones de registros antiguos conservan su fecha.

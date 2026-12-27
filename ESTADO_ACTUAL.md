@@ -1,5 +1,9 @@
 # Lithica Cloud-Sync: estado actual
 
+## 2.1.0 (26 de diciembre de 2026, sin publicar)
+
+Panel nuevo, idiomas, copias locales, progreso con cancelación y limpieza de caché protegida; ver [CHANGELOG.md](CHANGELOG.md). Verificado en esta PC, con autorización expresa, mediante 67 pruebas unitarias y nueve comprobaciones PyQGIS en QGIS 3.44.12 y 4.4.1, con datos sintéticos, Drive simulado y perfiles aislados. No se probó con una cuenta real de Google Drive ni en QGIS 3.34, Linux o macOS. Los registros siguientes corresponden a la 2.0.4.
+
 Revisión técnica por API: 9 de noviembre de 2026. Los registros fechados más abajo conservan el alcance de sus revisiones anteriores.
 
 Estado de código: visor de estaciones, fichas, fotos ampliables, reproductor local de audio/video, iconos y grupos audiovisuales/Otros archivos. La importación conserva SRC por capa y aplica el SRC de proyecto a mapas vacíos. Se añadió la colocación de ráster de Mapper con homografía de cuatro puntos y rectángulos, incluidos los definidos con perspectiva en la imagen, conservando originales y creando GeoTIFF derivados. La consulta no implica sincronización de vuelta ni recuperación de archivos excluidos del respaldo.
@@ -46,7 +50,7 @@ QGIS se abrió con el plugin actualizado en el perfil default y el script de ini
 
 Comprobaciones reproducibles: scripts/verify-materials.ps1 recibe QgisRoot y reutiliza los bloqueos de workspace/producto sin adquirir recursos de Flutter. scripts/start-qgis-review.ps1 recibe QgisBin, respalda y actualiza únicamente código/assets del plugin, y abre QGIS con scripts/open-qgis-review.py sin consultar Drive. Estas acciones requieren la autorización correspondiente en los equipos que tengan una política de solo código/Git.
 
-Plugin QGIS de lectura de proyectos respaldados por Explorer y Mapper. El código declara la versión 2.0.4 y QGIS mínimo 3.34.
+Plugin QGIS de lectura de proyectos respaldados por Explorer y Mapper. El código declara la versión 2.1.0 y QGIS mínimo 3.34.
 
 ## Flujo y límites
 

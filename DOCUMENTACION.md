@@ -8,6 +8,7 @@ Empezar por [Estado actual](ESTADO_ACTUAL.md) y [README](README.md). Las guías 
 
 - [.build-support/README.md](.build-support/README.md).
 - [README.md](README.md).
+- [CHANGELOG.md](CHANGELOG.md).
 
 ## Estado e índice vigentes
 
