@@ -1,17 +1,26 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="lithica_drive_sync/app_logo_dark.png">
+    <img src="lithica_drive_sync/app_logo.png" alt="Lithica Cloud Sync" width="340">
+  </picture>
+</p>
+
+<p align="center">
+  <b>Tus datos de campo de Lithica Explorer y Lithica Mapper, desde Google Drive, en QGIS.</b><br>
+  <i>QGIS plugin that opens Lithica field projects stored in Google Drive (read-only).</i>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jordan-zav/Lithica-Cloud-Sync/releases/latest">Descargar</a> ·
+  <a href="#instalación">Instalación</a> ·
+  <a href="#uso">Uso</a> ·
+  <a href="CHANGELOG.md">Cambios</a> ·
+  <a href="https://gisgeo.dev/portfolio/lithica-cloud-sync/">Web</a>
+</p>
+
 # Lithica Cloud Sync para QGIS
 
-Lithica Cloud Sync conecta QGIS con los proyectos sincronizados por Lithica Explorer y Lithica Mapper en Google Drive.
-
-La versión 2.1.0 muestra los proyectos de ambas aplicaciones con nombre, fecha, tamaño y estado, los descarga con progreso y cancelación, y conserva copias que se abren sin conexión. Los cambios están en [CHANGELOG.md](CHANGELOG.md).
-
-
-## ⚖️ Licencia
-
-A partir de la versión 2.0.4, este proyecto se distribuye exclusivamente bajo la **GNU General Public License versión 3 o posterior** (`GPL-3.0-or-later`). Puedes usarlo, estudiarlo, modificarlo y distribuirlo, incluso con fines comerciales, respetando los términos de la GPL.
-
-Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conservan la licencia bajo la cual fueron publicadas.
-
----
+La versión 2.1.0 muestra los proyectos de ambas aplicaciones con nombre, fecha, tamaño y estado, los descarga con progreso y cancelación, conserva copias que se abren sin conexión y ordena fotos, videos y audios por estación. Funciona con QGIS 3 (desde 3.34) y QGIS 4.
 
 ## Compatibilidad
 
@@ -39,12 +48,11 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 
 ## Instalación
 
-1. Obtén un ZIP instalable del plugin desde un release verificado, si está disponible, o prepáralo con EMPAQUETAR_LITHICA_CLOUD_SYNC.bat. La versión del código no garantiza que exista un adjunto de release.
-2. Abre QGIS.
-3. Ve a Complementos y luego a Administrar e instalar complementos.
-4. Selecciona Instalar a partir de ZIP.
-5. Elige el archivo descargado y confirma la instalación.
-6. Abre el panel Lithica Cloud Sync.
+1. Descarga el ZIP de la [última versión](https://github.com/jordan-zav/Lithica-Cloud-Sync/releases/latest).
+2. En QGIS abre Complementos, Administrar e instalar complementos, Instalar a partir de ZIP, y elige el archivo.
+3. Abre el panel Lithica Cloud Sync.
+
+Para conectar Google Drive hace falta el archivo oauth_client.json (cliente OAuth de tipo aplicación de escritorio) dentro de la carpeta lithica_drive_sync del perfil de QGIS. El ZIP publicado en GitHub no lo incluye. Una instalación que ya lo tenía lo conserva al actualizar.
 
 ## Uso
 
@@ -64,12 +72,6 @@ Las copias se guardan en la carpeta del complemento dentro del perfil de QGIS y 
 
 El visor de material no modifica las observaciones. Los archivos que no se incluyeron en el respaldo no se pueden recuperar. En respaldos de Mapper sin observations.json se muestra la información del proyecto y los archivos incluidos.
 
-## Verificación
-
-Las pruebas unitarias se ejecutan con python -m pytest tests. Las comprobaciones de QGIS usan datos sintéticos y un perfil aislado:
-
-    python-qgis tests_qgis/run_isolated.py <carpeta-temporal> test_cloud_panel_runtime.py
-
 ## Sistemas de coordenadas
 
 El respaldo guarda el SRC del proyecto en manifest.json y cada capa declara su SRC propio dentro del GeoPackage. Pueden ser diferentes: por ejemplo, el proyecto puede usar UTM 18S y sus capas guardar coordenadas WGS 84 en grados. El plugin conserva el SRC y las coordenadas de cada capa; QGIS transforma su representación en el mapa.
@@ -88,14 +90,26 @@ El plugin no incluye credenciales privadas ni cuentas de servicio. La autorizaci
 
 Los archivos descargados se validan antes de extraerse. Se rechazan rutas inseguras, enlaces simbólicos, esquemas desconocidos y archivos que excedan los límites configurados.
 
+## Desarrollo
+
+| Ruta | Contenido |
+| --- | --- |
+| lithica_drive_sync/ | Código del complemento |
+| tests/ | Pruebas unitarias |
+| tests_qgis/ | Comprobaciones dentro de QGIS con datos sintéticos |
+| scripts/, .build-support/ y lanzadores .bat | Herramientas de desarrollo en Windows |
+| docs/ | Registros fechados |
+
+Pruebas unitarias: python -m pytest tests. Comprobaciones de QGIS, con perfil aislado:
+
+    python-qgis tests_qgis/run_isolated.py <carpeta-temporal> test_cloud_panel_runtime.py
+
+[Estado actual, operación y límites](ESTADO_ACTUAL.md) · [Inventario de guías y registros](DOCUMENTACION.md)
+
+## Licencia
+
+GNU General Public License versión 3 o posterior (GPL-3.0-or-later) desde la versión 2.0.4; texto completo en [LICENSE](LICENSE). Las versiones anteriores conservan la licencia con la que se publicaron.
+
 ## Soporte
 
-Desarrollado por [GisGeo Dev](https://gisgeo.dev).
-
-Para consultas o errores, utiliza el [seguimiento de incidencias](https://github.com/jordan-zav/lithica-cloud-sync/issues).
-
-## Documentación vigente
-
-[Estado actual, operación y límites](ESTADO_ACTUAL.md) · [Cambios](CHANGELOG.md) · [Inventario completo de guías y registros](DOCUMENTACION.md).
-
-Revisión documental del 26 de diciembre de 2026. Las validaciones de registros antiguos conservan su fecha.
+Desarrollado por [GisGeo Dev](https://gisgeo.dev). Consultas y errores en el [seguimiento de incidencias](https://github.com/jordan-zav/Lithica-Cloud-Sync/issues).
