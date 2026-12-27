@@ -15,7 +15,7 @@
 
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QLocale, QTimer, Qt
+from qgis.PyQt.QtCore import QEvent, QLocale, QTimer, Qt
 from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import (
     QComboBox,
@@ -89,6 +89,29 @@ class AboutDialog(QDialog):
         )
 
 
+class PanelLogo(QLabel):
+    def __init__(self, plugin_dir: Path, parent: QWidget):
+        self.plugin_dir = plugin_dir
+        super().__init__(parent)
+        self.setAlignment(Qt.AlignCenter)
+        self.setContentsMargins(0, 0, 0, 10)
+        self._update_logo()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            self._update_logo()
+
+    def _update_logo(self):
+        dark = self.palette().window().color().lightness() < 128
+        filename = "app_logo_dark.png" if dark else "app_logo.png"
+        pixmap = QPixmap(str(self.plugin_dir / filename))
+        if dark and pixmap.isNull():
+            pixmap = QPixmap(str(self.plugin_dir / "app_logo.png"))
+        if not pixmap.isNull():
+            self.setPixmap(pixmap.scaledToHeight(60, Qt.SmoothTransformation))
+
+
 class LithicaDriveDock(QDockWidget):
     def __init__(self, iface, plugin_dir: Path):
         self.iface = iface
@@ -128,14 +151,7 @@ class LithicaDriveDock(QDockWidget):
         layout.setContentsMargins(12, 12, 12, 12)
 
         # Logo
-        logo_label = QLabel()
-        logo_path = str(self.plugin_dir / "app_logo.png")
-        pixmap = QPixmap(logo_path)
-        if not pixmap.isNull():
-            logo_label.setPixmap(pixmap.scaledToHeight(60, Qt.SmoothTransformation))
-            logo_label.setAlignment(Qt.AlignCenter)
-            logo_label.setContentsMargins(0, 0, 0, 10)
-            layout.addWidget(logo_label)
+        layout.addWidget(PanelLogo(self.plugin_dir, body))
 
         # Grupo: Cuenta / Conexión
         group_account = QGroupBox(self.tr.text("account_group"))
