@@ -31,7 +31,9 @@ version=2.1.0
 changelog=2.1.0
   - Language follows QGIS (Spanish variants, English otherwise) with a manual selector.
   - New panel: account, searchable project list, progress with cancel, project summary, settings.
-  - Offline local copies, recent projects, update detection, safe cache cleanup and auto zoom.
+  - Offline local copies, recent projects, update detection and auto zoom.
+  - Project materials by station: photos, videos and audio next to the field data.
+  - Visible marker for Explorer observation points; clear cache removes every downloaded copy.
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=Jordan Zavaleta

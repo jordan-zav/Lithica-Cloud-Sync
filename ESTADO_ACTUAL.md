@@ -1,8 +1,8 @@
 # Lithica Cloud-Sync: estado actual
 
-## 2.1.0 (26 de diciembre de 2026, sin publicar)
+## 2.1.0 (27 de diciembre de 2026)
 
-Panel nuevo, idiomas, copias locales, progreso con cancelación y limpieza de caché protegida; ver [CHANGELOG.md](CHANGELOG.md). Verificado en esta PC, con autorización expresa, mediante 67 pruebas unitarias y nueve comprobaciones PyQGIS en QGIS 3.44.12 y 4.4.1, con datos sintéticos, Drive simulado y perfiles aislados. No se probó con una cuenta real de Google Drive ni en QGIS 3.34, Linux o macOS. Los registros siguientes corresponden a la 2.0.4.
+Panel nuevo, idiomas, copias locales, progreso con cancelación y limpieza de caché protegida; ver [CHANGELOG.md](CHANGELOG.md). Verificado en esta PC, con autorización expresa, mediante 68 pruebas unitarias y nueve comprobaciones PyQGIS en QGIS 3.44.12 y 4.4.1, con datos sintéticos, Drive simulado y perfiles aislados. Además se conectó una cuenta real de Google Drive y se abrió un proyecto de Explorer en QGIS 4.4.1. No se probó en QGIS 3.34, Linux o macOS. Los registros siguientes corresponden a la 2.0.4.
 
 Revisión técnica por API: 9 de noviembre de 2026. Los registros fechados más abajo conservan el alcance de sus revisiones anteriores.
 

@@ -1,6 +1,6 @@
 # Cambios
 
-## 2.1.0 (sin publicar)
+## 2.1.0 (27 de diciembre de 2026)
 
 ### Idiomas
 - El panel sigue el idioma de QGIS: español para cualquier variante regional e inglés para el resto.
