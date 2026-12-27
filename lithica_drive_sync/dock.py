@@ -32,7 +32,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qgis.core import QgsApplication, QgsTask
+from qgis.core import QgsApplication
 
 from .cache import ProjectCache
 from .catalog import ProjectCatalog, display_name, with_cached_names
@@ -140,6 +140,10 @@ class LithicaDriveDock(QDockWidget):
         self.projects = []
         self.catalog = ProjectCatalog()
         self._login = None
+        self._transfer = None
+        self._transfer_timer = QTimer(self)
+        self._transfer_timer.setInterval(150)
+        self._transfer_timer.timeout.connect(self._check_transfer)
         self._is_connected = False
         self._downloaded_project = None
         self._build_ui()
@@ -265,6 +269,8 @@ class LithicaDriveDock(QDockWidget):
             self.refresh_button,
             self.download_button,
             self.clear_button,
+            self.search_input,
+            self.project_combo,
         ):
             button.setEnabled(not busy)
         if busy:
@@ -285,41 +291,72 @@ class LithicaDriveDock(QDockWidget):
     def _oauth_config(self):
         return load_oauth_config(self.plugin_dir / "oauth_client.json")
 
-    def _active_token(self):
-        token = self.credentials.load()
-        if token is None:
-            raise RuntimeError(self.tr.text("disconnected"))
-        if token.needs_refresh():
-            if not token.refresh_token:
+    def _start_transfer(self, remote=None):
+        if self._transfer is not None or self._login is not None:
+            return
+        try:
+            # QGIS settings and the authentication manager belong to the GUI thread.
+            token = self.credentials.load()
+            if token is None or (token.needs_refresh() and not token.refresh_token):
                 raise RuntimeError(self.tr.text("auth_expired"))
-            token = refresh_access_token(self._oauth_config(), token.refresh_token)
-            self.credentials.save(token)
-        return token.access_token
-
-    def _run_task(self, description, operation, completed):
-        self._set_busy(True)
-
-        def execute(task):
-            return operation()
-
-        def finished(exception, result=None):
-            self._set_busy(False)
-            if exception:
-                self._update_connection()
-                self.status.setText(str(exception))
-                return
+            config = self._oauth_config() if token.needs_refresh() else None
+            worker = ThreadPoolExecutor(max_workers=1)
             try:
-                completed(result)
-            except Exception as error:
-                self.status.setText(str(error))
-                return
-            self._update_connection()
+                self._transfer = worker.submit(
+                    self._transfer_data, self.drive, self.sync, token, config, remote
+                )
+            finally:
+                worker.shutdown(wait=False)
+        except Exception as error:
+            self.status.setText(str(error))
+            return
+        self._set_busy(True)
+        self.status.setText(self.tr.text("task_list" if remote is None else "task_download"))
+        self._transfer_timer.start()
 
-        task = QgsTask.fromFunction(description, execute, on_finished=finished)
-        QgsApplication.taskManager().addTask(task)
+    @staticmethod
+    def _transfer_data(drive, sync, token, config, remote):
+        if config is not None:
+            token = refresh_access_token(config, token.refresh_token)
+        if remote is None:
+            result = drive.list_projects(token.access_token)
+        else:
+            from .rasters import prepare_mapper_rasters
+            result = sync.download_project(token.access_token, remote)
+            prepare_mapper_rasters(result)
+        return token if config is not None else None, remote, result
+
+    def _check_transfer(self):
+        if self._transfer is None or not self._transfer.done():
+            return
+        self._transfer_timer.stop()
+        future = self._transfer
+        try:
+            refreshed, remote, result = future.result()
+            if refreshed is not None:
+                self.credentials.save(refreshed)
+            if remote is None:
+                self._projects_loaded(result)
+                message = self.tr.text("connected" if result else "no_projects")
+            else:
+                self.status.setText(self.tr.text("opening_project"))
+                self.status.repaint()
+                self._project_downloaded(result)
+                message = self.tr.text("project_opened").format(name=result.project_name)
+        except Exception as error:
+            message = self.tr.text("transfer_error").format(error=str(error) or type(error).__name__)
+        finally:
+            self._transfer = None
+            self._set_busy(False)
+            self.disconnect_button.setEnabled(self._is_connected)
+            self.refresh_button.setEnabled(self._is_connected)
+            self.download_button.setEnabled(
+                self._is_connected and self.project_combo.currentData() is not None
+            )
+        self.status.setText(message)
 
     def connect_drive(self):
-        if self._login is not None:
+        if self._login is not None or self._transfer is not None:
             return
         try:
             config = self._oauth_config()
@@ -403,11 +440,7 @@ class LithicaDriveDock(QDockWidget):
         self._update_connection()
 
     def refresh_projects(self):
-        self._run_task(
-            self.tr.text("task_list"),
-            lambda: self.drive.list_projects(self._active_token()),
-            self._projects_loaded,
-        )
+        self._start_transfer()
 
     def _projects_loaded(self, projects):
         self.projects = with_cached_names(projects, self.cache.project_names())
@@ -444,30 +477,22 @@ class LithicaDriveDock(QDockWidget):
         finally:
             self.project_combo.setUpdatesEnabled(True)
 
-        self.download_button.setEnabled(self._is_connected and bool(projects))
+        self.download_button.setEnabled(
+            self._is_connected and bool(projects) and self._transfer is None and self._login is None
+        )
 
     def download_selected(self):
         remote = self.project_combo.currentData()
         if remote is None:
             return
-        self._run_task(
-            self.tr.text("task_download"),
-            lambda: self._download_with_rasters(remote),
-            self._project_downloaded,
-        )
-
-    def _download_with_rasters(self, remote):
-        result = self.sync.download_project(self._active_token(), remote)
-        from .rasters import prepare_mapper_rasters
-        prepare_mapper_rasters(result)
-        return result
+        self._start_transfer(remote)
 
     def _project_downloaded(self, result):
+        open_project_layers(self.iface, result)
         self._downloaded_project = result
         self.materials_project.setText(result.project_name)
         self.materials_button.setEnabled(True)
         self._projects_loaded(self.projects)
-        open_project_layers(self.iface, result)
         self._update_crs_summary()
 
     def _update_crs_summary(self):
