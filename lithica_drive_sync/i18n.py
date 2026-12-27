@@ -15,6 +15,54 @@
 
 TEXT = {
     "en": {
+        "disk_full": "Not enough disk space. Free space and try again.",
+        "mismatch": "The backup does not match its name or folder in Drive. Sync it again from the app.",
+        "cache_error": "The local cache folder cannot be used safely. Check the plugin profile folder.",
+        "layer_error": "Could not open the project layers. Detail: {error}",
+        "oauth_done": "Authorization completed. You may return to QGIS.",
+        "oauth_failed": "Authorization failed. Return to QGIS and try again.",
+        "cancel": "Cancel",
+        "settings": "Settings",
+        "auto": "Automatic (QGIS)",
+        "language": "Language",
+        "all": "All products",
+        "recent": "Recent projects",
+        "offline": "On this computer",
+        "open_local": "Open local copy",
+        "updated": "Update available",
+        "latest": "Up to date",
+        "remote": "In Drive",
+        "update": "Download update and open",
+        "no_match": "No matching projects",
+        "empty_local": "No local projects yet",
+        "zoom": "Zoom to the project when opening",
+        "diagnostics": "Diagnostics",
+        "log_empty": "No events in this session",
+        "cancelled": "Operation cancelled",
+        "cancelling": "Cancelling…",
+        "validating": "Validating and extracting the backup…",
+        "saving": "Preparing layers and rasters…",
+        "refreshing": "Renewing Google access…",
+        "project_in_use": "Remove this project's layers from the map before updating it.",
+        "cache_busy": "Another operation is using the cache. Try again shortly.",
+        "clear_confirm": "Remove {count} local copies ({size})? Open layers and Google Drive files are protected. Local edits in these copies will be lost.",
+        "clear_done": "Removed {count} local copies.",
+        "nothing_clear": "No unused local copies to remove.",
+        "cache_size": "Local copies · {size}",
+        "counts": "Layers and tables: {layers} · Photos: {photos} · Other attachments: {files}",
+        "forbidden": "Access denied. Check the selected Google account and Drive permissions.",
+        "missing_file": "The backup is unavailable. Refresh the list.",
+        "network_error": "Check your internet connection or open a local copy.",
+        "quota": "Drive request limit reached. Try again later.",
+        "drive_error": "Google Drive could not complete the request. Try again.",
+        "timeout": "Sign-in expired. Select Connect to try again.",
+        "bad_archive": "The ZIP is invalid or incompatible with this plugin.",
+        "permission_error": "File in use or permission denied. Check the local copy.",
+        "local_missing": "Local copy missing. Refresh the list and download again.",
+        "zoom_error": "Could not zoom to the project.",
+        "download_error": "The downloaded ZIP does not match Drive. Refresh the list and retry.",
+        "filter": "Filter by product",
+        "source": "Project source",
         "title": "Lithica Cloud Sync",
         "connect": "Connect",
         "disconnect": "Disconnect",
@@ -43,7 +91,6 @@ TEXT = {
         "linkedin": "LinkedIn Profile (Jordan Zavaleta)",
         "account_group": "Google Drive",
         "auth_expired": "Google authorization expired; reconnect",
-        "task_oauth": "Lithica OAuth",
         "task_list": "Loading projects from Google Drive…",
         "task_download": "Downloading and preparing the project…",
         "opening_project": "Opening layers in QGIS…",
@@ -98,6 +145,54 @@ TEXT = {
         "attachment_open_failed": "Could not open the attachment. Check the default application.",
     },
     "es": {
+        "disk_full": "No hay espacio suficiente en el disco. Libera espacio y reintenta.",
+        "mismatch": "La copia no coincide con su nombre o carpeta en Drive. Sincronízala de nuevo desde la app.",
+        "cache_error": "La carpeta de caché local no se puede usar con seguridad. Revisa el perfil del complemento.",
+        "layer_error": "No se pudieron abrir las capas del proyecto. Detalle: {error}",
+        "oauth_done": "Autorización completada. Ya puedes volver a QGIS.",
+        "oauth_failed": "La autorización falló. Vuelve a QGIS e inténtalo de nuevo.",
+        "cancel": "Cancelar",
+        "settings": "Configuración",
+        "auto": "Automático (QGIS)",
+        "language": "Idioma",
+        "all": "Todos los productos",
+        "recent": "Proyectos recientes",
+        "offline": "En esta computadora",
+        "open_local": "Abrir copia local",
+        "updated": "Actualización disponible",
+        "latest": "Al día",
+        "remote": "En Drive",
+        "update": "Actualizar y abrir",
+        "no_match": "Sin coincidencias",
+        "empty_local": "Aún no hay copias locales",
+        "zoom": "Acercar al proyecto al abrir",
+        "diagnostics": "Diagnóstico",
+        "log_empty": "Sin eventos en esta sesión",
+        "cancelled": "Operación cancelada",
+        "cancelling": "Cancelando…",
+        "validating": "Validando y extrayendo la copia…",
+        "saving": "Preparando capas y rásteres…",
+        "refreshing": "Renovando el acceso a Google…",
+        "project_in_use": "Retira del mapa las capas de este proyecto antes de actualizarlo.",
+        "cache_busy": "Otra operación está usando la caché. Inténtalo de nuevo en un momento.",
+        "clear_confirm": "¿Eliminar {count} copias locales ({size})? Se conservan las capas abiertas y los archivos de Google Drive. Se perderán las ediciones locales de esas copias.",
+        "clear_done": "Se eliminaron {count} copias locales.",
+        "nothing_clear": "No hay copias locales libres para eliminar.",
+        "cache_size": "Copias locales · {size}",
+        "counts": "Capas y tablas: {layers} · Fotos: {photos} · Otros adjuntos: {files}",
+        "forbidden": "Acceso denegado. Revisa la cuenta de Google y los permisos de Drive.",
+        "missing_file": "La copia ya no está disponible. Actualiza la lista.",
+        "network_error": "Revisa tu conexión a Internet o abre una copia local.",
+        "quota": "Se alcanzó el límite de solicitudes de Drive. Inténtalo más tarde.",
+        "drive_error": "Google Drive no pudo completar la solicitud. Inténtalo de nuevo.",
+        "timeout": "Venció el tiempo de inicio de sesión. Pulsa Conectar para reintentar.",
+        "bad_archive": "El ZIP es inválido o incompatible con el complemento.",
+        "permission_error": "Archivo en uso o acceso denegado. Revisa la copia local.",
+        "local_missing": "Falta la copia local. Actualiza la lista y descarga de nuevo.",
+        "zoom_error": "No se pudo ajustar la vista al proyecto.",
+        "download_error": "El ZIP descargado no coincide con Drive. Actualiza la lista y reintenta.",
+        "filter": "Filtrar por producto",
+        "source": "Origen de proyectos",
         "title": "Lithica Cloud Sync",
         "connect": "Conectar",
         "disconnect": "Desconectar",
@@ -126,7 +221,6 @@ TEXT = {
         "linkedin": "Perfil en LinkedIn (Jordan Zavaleta)",
         "account_group": "Google Drive",
         "auth_expired": "Autorización de Google expirada; vuelve a conectar",
-        "task_oauth": "Lithica OAuth",
         "task_list": "Consultando proyectos en Google Drive…",
         "task_download": "Descargando y preparando el proyecto…",
         "opening_project": "Abriendo capas en QGIS…",
@@ -183,9 +277,70 @@ TEXT = {
 }
 
 
+LANGUAGE_KEY = "LithicaDriveSync/languageMode"
+
+
+def language_mode(settings):
+    mode = settings.value(LANGUAGE_KEY, "auto")
+    return mode if mode in ("auto", "en", "es") else "auto"
+
+
+def current_translator():
+    from qgis.core import QgsApplication, QgsSettings
+
+    mode = language_mode(QgsSettings())
+    return Translator(QgsApplication.locale() if mode == "auto" else mode)
+
+
 class Translator:
     def __init__(self, locale: str):
-        self.locale = "es" if str(locale).lower().startswith("es") else "en"
+        language = str(locale).strip().lower().replace("-", "_").split("_")[0]
+        self.locale = "es" if language == "es" else "en"
 
     def text(self, key: str) -> str:
         return TEXT[self.locale].get(key, TEXT["en"].get(key, key))
+
+    def error(self, error):
+        from errno import ENOSPC
+        from urllib.error import HTTPError, URLError
+
+        from .archive import ArchiveError
+        from .cache import CacheError
+        from .models import LayerError
+        from .sync_service import SyncError
+        from .config import ConfigError
+        from .drive_client import DriveError
+        from .oauth import OAuthError
+
+        cause = error.__cause__
+        if isinstance(cause, OSError) and cause.errno == ENOSPC:
+            return self.text("disk_full")
+        if isinstance(error, ConfigError):
+            key = "oauth_missing"
+        elif isinstance(cause, HTTPError):
+            key = {401: "auth_expired", 403: "forbidden", 404: "missing_file",
+                   429: "quota"}.get(cause.code, "drive_error")
+        elif isinstance(cause, (URLError, TimeoutError)):
+            key = "network_error"
+        elif isinstance(error, OAuthError):
+            key = {"access_denied": "forbidden", "Authorization timed out": "timeout",
+                   "Authorization cancelled": "cancelled"}.get(str(error), "auth_expired")
+        elif isinstance(error, DriveError):
+            key = "drive_error"
+        elif isinstance(error, ArchiveError):
+            key = "bad_archive"
+        elif isinstance(error, PermissionError):
+            key = "permission_error"
+        elif isinstance(error, OSError) and error.errno == ENOSPC:
+            key = "disk_full"
+        elif isinstance(error, SyncError) and str(error) not in TEXT["en"]:
+            key = "mismatch"
+        elif isinstance(error, CacheError):
+            key = "cache_error"
+        elif isinstance(error, LayerError):
+            return self.text("layer_error").format(error=error)
+        elif str(error) in TEXT["en"]:
+            key = str(error)
+        else:
+            return self.text("transfer_error").format(error=str(error) or type(error).__name__)
+        return self.text(key)

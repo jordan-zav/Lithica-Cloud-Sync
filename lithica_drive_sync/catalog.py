@@ -81,3 +81,25 @@ class ProjectCatalog:
             for project, searchable in self._search_rows
             if all(term in searchable for term in terms)
         ]
+
+
+def same_version(local: ProjectFile, remote: ProjectFile) -> bool:
+    if local.id != remote.id or local.source_product != remote.source_product:
+        return False
+    if remote.project_id and remote.project_id != local.project_id:
+        return False
+    if remote.md5_checksum:
+        return bool(local.md5_checksum and local.md5_checksum.lower() == remote.md5_checksum.lower())
+    return local.modified_time == remote.modified_time and local.size == remote.size and local.size > 0
+
+
+def short_name(project: ProjectFile) -> str:
+    from uuid import UUID
+
+    name = display_name(project)
+    if not project.project_name:
+        try:
+            return "#" + UUID(name).hex[:8]
+        except ValueError:
+            pass
+    return name

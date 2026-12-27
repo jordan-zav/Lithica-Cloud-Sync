@@ -61,6 +61,9 @@ class QgisCredentialStore(CredentialStore):
         self._memory = MemoryCredentialStore()
 
     def load(self) -> TokenSet | None:
+        active = self._memory.load()
+        if active is not None:
+            return active
         config_id = self._settings.value(self.SETTINGS_KEY, "", type=str)
         if not config_id:
             return self._memory.load()

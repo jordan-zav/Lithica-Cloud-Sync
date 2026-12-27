@@ -64,7 +64,8 @@ def main():
             del dialog
             # Cache replacement must also remove old long-path media safely.
             SyncService(FakeDrive(), cache).download_project("unused", remote)
-            cache.clear_path(cache.root)
+            cache.remove_copy(project)
+            assert not (project.root / relative).parent.exists()
             print("Long Windows paths: PASS (ZIP download, extraction, promotion, photo preview, replacement)")
     finally:
         app.exitQgis()

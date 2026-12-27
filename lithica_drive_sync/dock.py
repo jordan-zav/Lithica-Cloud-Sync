@@ -13,14 +13,20 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError
+from datetime import datetime
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QEvent, QLocale, QTimer, Qt, QUrl
+from qgis.PyQt.QtCore import QEvent, QLockFile, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QScrollArea,
     QDialog,
     QDialogButtonBox,
     QDockWidget,
@@ -32,19 +38,37 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qgis.core import QgsApplication
+from qgis.core import QgsApplication, QgsProject, QgsSettings
 
 from .cache import ProjectCache
-from .catalog import ProjectCatalog, display_name, with_cached_names
-from .config import ConfigError, load_oauth_config
+from .project_picker import ProjectPicker, format_size
+from .config import load_oauth_config
 from .credential_store import QgisCredentialStore
 from .drive_client import DriveClient
-from .flows import connect_and_list
-from .i18n import Translator
-from .layers import open_project_layers, project_crs, pending_raster_count
+from .flows import Transfer, login_and_list, submit
+from .i18n import LANGUAGE_KEY, current_translator, language_mode
+from .layers import active_project_ids, open_project_layers, project_crs, pending_raster_count, zoom_to_layers
 from .materials_dialog import ProjectMaterialsDialog
-from .oauth import LoginSession, refresh_access_token
+from .oauth import LoginSession
 from .sync_service import SyncService
+
+
+# Teal and orange from the logo; everything else follows the QGIS palette.
+PANEL_STYLE = """
+QGroupBox { font-weight: bold; border: 1px solid palette(mid); border-radius: 6px;
+            margin-top: 14px; padding-top: 6px; }
+QGroupBox:flat { border: none; }
+QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
+QPushButton#primaryButton { background: #0f7f9d; color: white; font-weight: bold;
+                            border: 1px solid #0f7f9d; border-radius: 5px; padding: 6px; }
+QPushButton#primaryButton:hover { background: #1297b8; }
+QPushButton#primaryButton:disabled { background: palette(button); color: palette(mid);
+                                     border-color: palette(mid); }
+QListWidget::item { padding: 3px 4px; }
+QListWidget::item:selected { background: #0f7f9d; color: white; }
+QProgressBar { text-align: center; }
+QProgressBar::chunk { background: #f0652b; }
+"""
 
 
 class AboutDialog(QDialog):
@@ -74,9 +98,9 @@ class AboutDialog(QDialog):
         layout.addWidget(subtitle)
 
         links = QLabel(
-            f"<a href='https://gisgeo.dev' style='text-decoration: none; color: #1976d2;'>{tr.text('website')}</a><br><br>"
-            f"<a href='https://play.google.com/store/apps/details?id=com.gisgeodev.lithicaexplorer' style='text-decoration: none; color: #1976d2;'>{tr.text('download_play')}</a><br><br>"
-            f"<a href='https://www.linkedin.com/in/jordan-zav/' style='text-decoration: none; color: #1976d2;'>{tr.text('linkedin')}</a>"
+            f"<a href='https://gisgeo.dev' style='text-decoration: none; color: #2a9fc0;'>{tr.text('website')}</a><br><br>"
+            f"<a href='https://play.google.com/store/apps/details?id=com.gisgeodev.lithicaexplorer' style='text-decoration: none; color: #2a9fc0;'>{tr.text('download_play')}</a><br><br>"
+            f"<a href='https://www.linkedin.com/in/jordan-zav/' style='text-decoration: none; color: #2a9fc0;'>{tr.text('linkedin')}</a>"
         )
         links.setAlignment(Qt.AlignmentFlag.AlignCenter)
         links.setOpenExternalLinks(True)
@@ -86,9 +110,6 @@ class AboutDialog(QDialog):
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)
 
-        self.setStyleSheet(
-            "QDialog { background-color: white; } QLabel { color: #333; }"
-        )
 
 
 class PanelLogo(QLabel):
@@ -118,13 +139,8 @@ class LithicaDriveDock(QDockWidget):
     def __init__(self, iface, plugin_dir: Path):
         self.iface = iface
         self.plugin_dir = Path(plugin_dir)
-        from qgis.core import QgsSettings
-        settings = QgsSettings()
-        qgis_locale = settings.value("LithicaDriveSync/language")
-        if qgis_locale not in ("es", "en"):
-            qgis_locale = Translator(QLocale.system().name()).locale
-            settings.setValue("LithicaDriveSync/language", qgis_locale)
-        self.tr = Translator(qgis_locale)
+        self.settings = QgsSettings()
+        self.tr = current_translator()
         super().__init__(self.tr.text("title"), iface.mainWindow())
         cache_root = (
             Path(QgsApplication.qgisSettingsDirPath())
@@ -138,23 +154,30 @@ class LithicaDriveDock(QDockWidget):
         self.cache = ProjectCache(cache_root)
         self.sync = SyncService(self.drive, self.cache)
         self.projects = []
-        self.catalog = ProjectCatalog()
         self._login = None
         self._transfer = None
-        self._transfer_timer = QTimer(self)
-        self._transfer_timer.setInterval(150)
-        self._transfer_timer.timeout.connect(self._check_transfer)
+        self._future = None
+        self._account = ""
+        self._log = []
+        self._lock = QLockFile(str(self.cache.root / "transfer.lock"))
+        self._lock.setStaleLockTime(0)
+        self._timer = QTimer(self)
+        self._timer.setInterval(120)
+        self._timer.timeout.connect(self._poll)
         self._is_connected = False
         self._downloaded_project = None
+        self._summary = {}
         self._build_ui()
-        from qgis.core import QgsProject
         QgsProject.instance().crsChanged.connect(self._update_crs_summary)
         self._update_connection()
+        self._reload_inventory()
+        if self.picker.copies:
+            self.picker.source.setCurrentIndex(1)
 
     def _build_ui(self):
         body = QWidget(self)
         layout = QVBoxLayout(body)
-        layout.setSpacing(12)
+        layout.setSpacing(8)
         layout.setContentsMargins(12, 12, 12, 12)
 
         # Logo
@@ -168,6 +191,10 @@ class LithicaDriveDock(QDockWidget):
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setObjectName("statusLabel")
+        self.account_label = QLabel()
+        self.account_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.account_label.setWordWrap(True)
+        layout_account.addWidget(self.account_label)
         layout_account.addWidget(self.status)
 
         row_connect = QHBoxLayout()
@@ -182,9 +209,6 @@ class LithicaDriveDock(QDockWidget):
         for button in (self.copy_link, self.cancel_login):
             button.hide()
             row_connect.addWidget(button)
-        self._login_timer = QTimer(self)
-        self._login_timer.setInterval(150)
-        self._login_timer.timeout.connect(self._check_login)
         layout_account.addLayout(row_connect)
         layout.addWidget(group_account)
 
@@ -195,17 +219,21 @@ class LithicaDriveDock(QDockWidget):
         self.refresh_button = QPushButton(self.tr.text("refresh"))
         layout_projects.addWidget(self.refresh_button)
 
-        self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText(self.tr.text("search_placeholder"))
-        self.search_input.setClearButtonEnabled(True)
-        layout_projects.addWidget(self.search_input)
-
-        self.project_combo = QComboBox()
-        self.project_combo.setMinimumHeight(28)
-        layout_projects.addWidget(self.project_combo)
+        self.picker = ProjectPicker(self.tr, group_projects)
+        layout_projects.addWidget(self.picker)
+        self.picker.changed.connect(self._update_buttons)
+        self.picker.items.itemDoubleClicked.connect(lambda: self.download_selected())
+        self.progress = QProgressBar()
+        self.progress.hide()
+        layout_projects.addWidget(self.progress)
+        self.cancel_download = QPushButton(self.tr.text("cancel"))
+        self.cancel_download.clicked.connect(self._cancel_transfer)
+        self.cancel_download.hide()
+        layout_projects.addWidget(self.cancel_download)
 
         self.download_button = QPushButton(self.tr.text("download"))
         self.download_button.setObjectName("primaryButton")
+        self.download_button.setMinimumHeight(34)
         layout_projects.addWidget(self.download_button)
         layout.addWidget(group_projects)
 
@@ -228,281 +256,359 @@ class LithicaDriveDock(QDockWidget):
         materials_layout.addWidget(self.materials_button)
         layout.addWidget(group_materials)
 
-        # Grupo: Avanzado
-        group_advanced = QGroupBox(self.tr.text("advanced_group"))
-        layout_advanced = QVBoxLayout(group_advanced)
+        self.advanced = QGroupBox(self.tr.text("settings"))
+        self.advanced.setCheckable(True)
+        settings_layout = QVBoxLayout(self.advanced)
+        options = QWidget()
+        controls = QVBoxLayout(options)
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.addWidget(QLabel(self.tr.text("language")))
+        self.language = QComboBox()
+        for label, key in ((self.tr.text("auto"), "auto"), ("Español", "es"), ("English", "en")):
+            self.language.addItem(label, key)
+        self.language.setCurrentIndex(self.language.findData(language_mode(self.settings)))
+        self.language.currentIndexChanged.connect(self._change_language)
+        controls.addWidget(self.language)
+        self.zoom = QCheckBox(self.tr.text("zoom"))
+        self.zoom.setChecked(self.settings.value("LithicaDriveSync/zoom", True, type=bool))
+        self.zoom.toggled.connect(lambda enabled: self.settings.setValue("LithicaDriveSync/zoom", enabled))
+        controls.addWidget(self.zoom)
         self.clear_button = QPushButton(self.tr.text("clear"))
-        layout_advanced.addWidget(self.clear_button)
-        layout.addWidget(group_advanced)
-
-        layout.addStretch()
-
-        # Botón de créditos
+        controls.addWidget(self.clear_button)
+        controls.addWidget(QLabel(self.tr.text("diagnostics")))
+        self.diagnostics = QPlainTextEdit()
+        self.diagnostics.setReadOnly(True)
+        self.diagnostics.setPlaceholderText(self.tr.text("log_empty"))
+        self.diagnostics.setPlainText("\n".join(self._log))
+        self.diagnostics.setMaximumHeight(112)
+        controls.addWidget(self.diagnostics)
         self.about_button = QPushButton(self.tr.text("about_button"))
-        self.about_button.setObjectName("aboutButton")
-        self.about_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        layout.addWidget(self.about_button)
-
-        self.setWidget(body)
-
-        self._search_timer = QTimer(self)
-        self._search_timer.setSingleShot(True)
-        self._search_timer.setInterval(150)
-        self._search_timer.timeout.connect(self._apply_project_filter)
-
+        controls.addWidget(self.about_button)
+        settings_layout.addWidget(options)
+        self.advanced.toggled.connect(options.setVisible)
+        self.advanced.toggled.connect(lambda shown: self.advanced.setFlat(not shown))
+        self.advanced.setChecked(False)
+        layout.addWidget(self.advanced)
+        layout.addStretch()
+        body.setStyleSheet(PANEL_STYLE)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        self.setWidget(scroll)
         self.connect_button.clicked.connect(self.connect_drive)
         self.disconnect_button.clicked.connect(self.disconnect_drive)
         self.refresh_button.clicked.connect(self.refresh_projects)
-        self.search_input.textChanged.connect(self._queue_project_filter)
         self.download_button.clicked.connect(self.download_selected)
         self.clear_button.clicked.connect(self.clear_cache)
         self.materials_button.clicked.connect(self.show_materials)
         self.about_button.clicked.connect(self.show_about_dialog)
 
-    def _set_busy(self, busy):
+    def _change_language(self):
+        self.settings.setValue(LANGUAGE_KEY, self.language.currentData())
+        self.tr = current_translator()
+        source = self.picker.source.currentIndex()
+        product = self.picker.product.currentIndex()
+        query = self.picker.search.text()
+        old = self.widget()
+        old.setParent(None)
+        old.deleteLater()
+        self._build_ui()
+        self.advanced.setChecked(True)
+        self._reload_inventory()
+        self.picker.source.setCurrentIndex(source)
+        self.picker.product.setCurrentIndex(product)
+        self.picker.search.setText(query)
+        self._update_connection()
+        self._show_summary()
+
+    def _message(self, key, **values):
+        message = self.tr.text(key).format(**values)
+        self.status.setText(message)
+        self._record(message)
+
+    def _record(self, message):
+        line = f"{datetime.now():%H:%M:%S}  {message}"
+        self._log = (self._log + [line])[-50:]
+        self.diagnostics.setPlainText("\n".join(self._log))
+        self.diagnostics.verticalScrollBar().setValue(self.diagnostics.verticalScrollBar().maximum())
+
+    def _error(self, error):
+        message = self.tr.error(error)
+        self.status.setText(message)
+        self._record(f"{type(error).__name__} · {message}")
+
+    def _update_buttons(self):
+        busy = self._future is not None
+        selected = self.picker.selected()
+        local = self.picker.local_copy(selected)
+        action = "download"
+        if local:
+            action = "open_local"
+        elif selected and selected.id in self.picker.copies:
+            action = "update"
+        self.download_button.setText(self.tr.text(action))
+        self.download_button.setEnabled(not busy and selected is not None and
+                                        (self._is_connected or local is not None))
+        self.picker.setEnabled(not busy)
+        self.connect_button.setVisible(self._login is None)
+        self.disconnect_button.setVisible(self._login is None)
+        self.connect_button.setEnabled(not busy)
+        self.disconnect_button.setEnabled(not busy and self._is_connected)
+        self.refresh_button.setEnabled(not busy and self._is_connected)
+        self.clear_button.setEnabled(not busy and bool(self.picker.copies))
+        self.language.setEnabled(not busy)
+        self.materials_button.setEnabled(not busy and self._downloaded_project is not None)
         self.use_project_crs.setEnabled(not busy and self._downloaded_project is not None
                                         and project_crs(self._downloaded_project).isValid())
-        self.materials_button.setEnabled(not busy and self._downloaded_project is not None)
-        for button in (
-            self.connect_button,
-            self.disconnect_button,
-            self.refresh_button,
-            self.download_button,
-            self.clear_button,
-            self.search_input,
-            self.project_combo,
-        ):
-            button.setEnabled(not busy)
-        if busy:
-            self.status.setText(self.tr.text("working"))
 
     def _update_connection(self):
-        connected = self.credentials.load() is not None
-        self._is_connected = connected
-        self.status.setText(
-            self.tr.text("connected") if connected else self.tr.text("disconnected")
-        )
-        self.disconnect_button.setEnabled(connected)
-        self.refresh_button.setEnabled(connected)
-        self.download_button.setEnabled(
-            connected and self.project_combo.currentData() is not None
-        )
+        self._is_connected = self.credentials.load() is not None
+        self.account_label.setText(self._account)
+        self.account_label.setVisible(bool(self._account))
+        self.status.setText(self.tr.text("connected" if self._is_connected else "disconnected"))
+        self._update_buttons()
 
     def _oauth_config(self):
         return load_oauth_config(self.plugin_dir / "oauth_client.json")
 
-    def _start_transfer(self, remote=None):
-        if self._transfer is not None or self._login is not None:
-            return
-        try:
-            # QGIS settings and the authentication manager belong to the GUI thread.
-            token = self.credentials.load()
-            if token is None or (token.needs_refresh() and not token.refresh_token):
-                raise RuntimeError(self.tr.text("auth_expired"))
-            config = self._oauth_config() if token.needs_refresh() else None
-            worker = ThreadPoolExecutor(max_workers=1)
-            try:
-                self._transfer = worker.submit(
-                    self._transfer_data, self.drive, self.sync, token, config, remote
-                )
-            finally:
-                worker.shutdown(wait=False)
-        except Exception as error:
-            self.status.setText(str(error))
-            return
-        self._set_busy(True)
-        self.status.setText(self.tr.text("task_list" if remote is None else "task_download"))
-        self._transfer_timer.start()
+    def _start_job(self, operation, *args):
+        self._future = submit(operation, *args)
+        self._timer.start()
+        self._update_buttons()
 
-    @staticmethod
-    def _transfer_data(drive, sync, token, config, remote):
-        if config is not None:
-            token = refresh_access_token(config, token.refresh_token)
-        if remote is None:
-            result = drive.list_projects(token.access_token)
-        else:
-            from .rasters import prepare_mapper_rasters
-            result = sync.download_project(token.access_token, remote)
-            prepare_mapper_rasters(result)
-        return token if config is not None else None, remote, result
-
-    def _check_transfer(self):
-        if self._transfer is None or not self._transfer.done():
-            return
-        self._transfer_timer.stop()
-        future = self._transfer
-        try:
-            refreshed, remote, result = future.result()
-            if refreshed is not None:
-                self.credentials.save(refreshed)
-            if remote is None:
-                self._projects_loaded(result)
-                message = self.tr.text("connected" if result else "no_projects")
-            else:
-                self.status.setText(self.tr.text("opening_project"))
-                self.status.repaint()
-                self._project_downloaded(result)
-                message = self.tr.text("project_opened").format(name=result.project_name)
-        except Exception as error:
-            message = self.tr.text("transfer_error").format(error=str(error) or type(error).__name__)
-        finally:
-            self._transfer = None
-            self._set_busy(False)
-            self.disconnect_button.setEnabled(self._is_connected)
-            self.refresh_button.setEnabled(self._is_connected)
-            self.download_button.setEnabled(
-                self._is_connected and self.project_combo.currentData() is not None
-            )
-        self.status.setText(message)
+    def _finish_job(self):
+        self._timer.stop()
+        self._future = None
+        self._login = None
+        self._transfer = None
+        if self._lock.isLocked():
+            self._lock.unlock()
+        for widget in (self.copy_link, self.cancel_login, self.progress, self.cancel_download):
+            widget.hide()
+        self._update_buttons()
 
     def connect_drive(self):
-        if self._login is not None or self._transfer is not None:
+        if self._future is not None:
             return
         try:
             config = self._oauth_config()
-            login = LoginSession(config)
-        except ConfigError:
-            self.status.setText(self.tr.text("oauth_missing"))
+            self._login = LoginSession(
+                config, done_text=self.tr.text("oauth_done"), failed_text=self.tr.text("oauth_failed"))
+            self._start_job(login_and_list, self._login, config, self.drive)
+        except Exception as error:
+            if self._login:
+                self._login.server.server_close()
+            self._finish_job()
+            self._error(error)
             return
-        except OSError as error:
-            self.status.setText(str(error))
-            return
-
-        # Only the loopback wait and Drive requests run off the GUI thread.
-        worker = ThreadPoolExecutor(max_workers=1)
-        try:
-            self._login_result = worker.submit(connect_and_list, login.authorize, config, self.drive)
-        except RuntimeError as error:
-            login.server.server_close()
-            self.status.setText(str(error))
-            return
-        finally:
-            worker.shutdown(wait=False)
-
-        self._login = login
-        self._set_busy(True)
-        self.connect_button.hide()
-        self.disconnect_button.hide()
         self.copy_link.show()
         self.cancel_login.show()
-        self._login_timer.start()
-        self.status.setText(self.tr.text("oauth_sign_in"))
-        if not QDesktopServices.openUrl(QUrl.fromEncoded(login.url.encode("ascii"))):
-            self.status.setText(self.tr.text("browser_failed"))
+        self._message("oauth_sign_in")
+        if not QDesktopServices.openUrl(QUrl.fromEncoded(self._login.url.encode("ascii"))):
+            self._message("browser_failed")
 
     def _copy_login_link(self):
-        if self._login is not None and not self._login.received.is_set():
+        if self._login and not self._login.received.is_set():
             QApplication.clipboard().setText(self._login.url)
-            self.status.setText(self.tr.text("link_copied"))
-
-    def _reset_login(self):
-        self._login_timer.stop()
-        self._login = None
-        self._login_result = None
-        self.copy_link.hide()
-        self.cancel_login.hide()
-        self.connect_button.show()
-        self.disconnect_button.show()
-        self._set_busy(False)
-        self._update_connection()
+            self._message("link_copied")
 
     def cancel_connection(self):
-        if self._login is not None:
+        if self._login:
             self._login.cancelled.set()
-            self._reset_login()
+            self._finish_job()
+            self._message("cancelled")
 
-    def _check_login(self):
-        if self._login is None:
-            return
-        if not self._login_result.done():
-            if self._login.received.is_set() and self.copy_link.isVisible():
-                self.copy_link.hide()
-                self.status.setText(self.tr.text("task_list"))
-            return
-        result = self._login_result
-        self._reset_login()
-        try:
-            token, projects = result.result()
-            self.credentials.save(token)
-            self._update_connection()
-            self._projects_loaded(projects)
-        except Exception as error:
-            self.status.setText(str(error))
-
+    def shutdown(self):
+        """Stop pending work before the plugin is unloaded or reloaded."""
+        self.cancel_connection()
+        if self._transfer:
+            self._transfer.cancelled.set()
+        self._finish_job()
 
     def disconnect_drive(self):
         self.credentials.clear()
+        self._account = ""
         self.projects = []
-        self.catalog.clear()
-        self._search_timer.stop()
-        self.search_input.clear()
-        self.project_combo.clear()
+        self.picker.search.clear()
+        self._reload_inventory()
+        self.picker.source.setCurrentIndex(1 if self.picker.copies else 0)
         self._update_connection()
 
     def refresh_projects(self):
         self._start_transfer()
 
-    def _projects_loaded(self, projects):
-        self.projects = with_cached_names(projects, self.cache.project_names())
-        self.catalog.replace(self.projects)
-        self._apply_project_filter()
-        if not self.projects:
-            self.status.setText(self.tr.text("no_projects"))
-
-    def _queue_project_filter(self, _text):
-        self._search_timer.start()
-
-    def _apply_project_filter(self):
-        selected = self.project_combo.currentData()
-        selected_id = selected.id if selected is not None else None
-        projects = self.catalog.search(self.search_input.text())
-
-        self.project_combo.setUpdatesEnabled(False)
-        try:
-            self.project_combo.clear()
-            selected_index = -1
-            for index, project in enumerate(projects):
-                product = (
-                    "Mapper" if project.source_product == "mapper" else "Explorer"
-                )
-                label = (
-                    f"[{product}] {display_name(project)} - "
-                    f"{project.modified_time:%Y-%m-%d %H:%M}"
-                )
-                self.project_combo.addItem(label, project)
-                if project.id == selected_id:
-                    selected_index = index
-            if selected_index >= 0:
-                self.project_combo.setCurrentIndex(selected_index)
-        finally:
-            self.project_combo.setUpdatesEnabled(True)
-
-        self.download_button.setEnabled(
-            self._is_connected and bool(projects) and self._transfer is None and self._login is None
-        )
-
     def download_selected(self):
-        remote = self.project_combo.currentData()
-        if remote is None:
+        file = self.picker.selected()
+        if file:
+            self._start_transfer(file)
+
+    def _start_transfer(self, file=None):
+        if self._future is not None:
             return
-        self._start_transfer(remote)
+        try:
+            if file and not self._lock.tryLock(0):
+                raise RuntimeError("cache_busy")
+            local = self.picker.local_copy(file)
+            protected = active_project_ids(self.cache)
+            if file and not local and file.id in self.picker.copies:
+                if self.picker.copies[file.id][1].project_id in protected:
+                    raise RuntimeError("project_in_use")
+            token = config = None
+            if local is None:
+                token = self.credentials.load()
+                if token is None or (token.needs_refresh() and not token.refresh_token):
+                    raise RuntimeError("auth_expired")
+                if token.needs_refresh():
+                    config = self._oauth_config()
+            self._transfer = Transfer(file, local)
+            self._start_job(self._transfer.run, self.sync, token, config, protected)
+            self._message("saving" if local else "task_download" if file else "task_list")
+            self.progress.setRange(0, 0)
+            self.progress.show()
+            self.cancel_download.setEnabled(True)
+            self.cancel_download.setVisible(file is not None and local is None)
+        except Exception as error:
+            self._finish_job()
+            self._error(error)
+
+    def _cancel_transfer(self):
+        if self._transfer and self._transfer.progress[0] != "saving":
+            self._transfer.cancelled.set()
+            self.cancel_download.setEnabled(False)
+            self.status.setText(self.tr.text("cancelling"))
+
+    def _poll(self):
+        if self._future is None:
+            return
+        if not self._future.done():
+            if self._login:
+                if self._login.received.is_set():
+                    self.copy_link.hide()
+                    self.status.setText(self.tr.text("task_list"))
+                return
+            stage, done, total = self._transfer.progress
+            if stage == "saving":
+                self.cancel_download.hide()
+            if not self._transfer.cancelled.is_set():
+                self.status.setText(self.tr.text(stage))
+            if total and stage == "task_download":
+                self.progress.setRange(0, 100)
+                self.progress.setValue(min(100, done * 100 // total))
+                self.progress.setFormat(f"%p% · {format_size(done)} / {format_size(total)}")
+            else:
+                self.progress.setRange(0, 0)
+            return
+        self._timer.stop()
+        try:
+            token, result, account = self._future.result()
+            if token is not None:
+                self.credentials.save(token)
+            if self._login or self._transfer.remote is None:
+                self._account = account
+                self._update_connection()
+                self._projects_loaded(result)
+                self._message("connected" if result else "no_projects")
+            else:
+                self._message("opening_project")
+                self.status.repaint()
+                self._project_downloaded(result)
+                self._message("project_opened", name=result.project_name)
+        except CancelledError:
+            self._message("cancelled")
+        except Exception as error:
+            self._error(error)
+        finally:
+            self._finish_job()
+
+    def _reload_inventory(self):
+        self.picker.copies = self.cache.inventory()
+        self.picker.projects = self.projects
+        self.picker.history = self.settings.value("LithicaDriveSync/recent", [], type=list)
+        self.picker.rebuild()
+
+    def _projects_loaded(self, projects):
+        self.projects = projects
+        self._reload_inventory()
+        self.picker.source.setCurrentIndex(0)
 
     def _project_downloaded(self, result):
-        open_project_layers(self.iface, result)
+        from .materials import media_kind, project_files
+
+        self._reload_inventory()
+        layers = open_project_layers(self.iface, result)
         self._downloaded_project = result
-        self.materials_project.setText(result.project_name)
-        self.materials_button.setEnabled(True)
-        self._projects_loaded(self.projects)
+        history = self.picker.history
+        for key, (_, copy) in self.picker.copies.items():
+            if copy.root == result.root:
+                history = [key] + [item for item in history if item != key][:9]
+                self.settings.setValue("LithicaDriveSync/recent", history)
+                self.picker.history = history
+                break
+        files = [name for name, _ in project_files(result.root)
+                 if name not in ("manifest.json", "project.json", "observations.json",
+                                 result.geopackage.name)
+                 and not name.startswith(result.geopackage.name + "-")]
+        photos = sum(media_kind(name) == "photo" for name in files)
+        self._summary = dict(layers=len(layers), photos=photos, files=len(files) - photos)
+        self._show_summary()
+        if self.zoom.isChecked():
+            try:
+                zoom_to_layers(self.iface.mapCanvas(), layers)
+            except RuntimeError:
+                self._record(self.tr.text("zoom_error"))
+
+    def _show_summary(self):
+        if self._downloaded_project:
+            self.materials_project.setText(self._downloaded_project.project_name + "\n" +
+                                           self.tr.text("counts").format(**self._summary))
+        else:
+            self.materials_project.setText(self.tr.text("download_for_materials"))
         self._update_crs_summary()
 
+    def clear_cache(self):
+        from .materials import project_files
+
+        if self._future is not None:
+            return
+        if not self._lock.tryLock(0):
+            self._message("cache_busy")
+            return
+        try:
+            copies = list(self.cache.removable(active_project_ids(self.cache)))
+            if not copies:
+                self._message("nothing_clear")
+                return
+            size = sum(path.stat().st_size for copy in copies
+                       for _, path in project_files(copy.root))
+            prompt = self.tr.text("clear_confirm").format(count=len(copies), size=format_size(size))
+            buttons = QMessageBox.StandardButton
+            if QMessageBox.question(self, self.tr.text("clear"), prompt,
+                                    buttons.Yes | buttons.No, buttons.No) != buttons.Yes:
+                return
+            active = active_project_ids(self.cache)
+            removed = 0
+            for copy in copies:
+                if copy.project_id not in active:
+                    self.cache.remove_copy(copy)
+                    removed += 1
+            self._message("clear_done", count=removed)
+        except Exception as error:
+            self._error(error)
+        finally:
+            self._lock.unlock()
+            self._reload_inventory()
+            if self._downloaded_project and not self._downloaded_project.geopackage.exists():
+                self._downloaded_project = None
+                self._show_summary()
+                self._update_buttons()
+
     def _update_crs_summary(self):
-        from qgis.core import QgsProject
         if self._downloaded_project is None:
             self.crs_summary.clear()
             self.use_project_crs.setEnabled(False)
             return
         declared = project_crs(self._downloaded_project)
-        self.use_project_crs.setEnabled(declared.isValid())
+        self.use_project_crs.setEnabled(self._future is None and declared.isValid())
         current = QgsProject.instance()
         native = sorted({layer.crs().authid() or layer.crs().description()
                          for layer in current.mapLayers().values()
@@ -518,7 +624,6 @@ class LithicaDriveDock(QDockWidget):
             self.crs_summary.setText(self.crs_summary.text() + "\n" + self.tr.text("pending_rasters").format(count=pending))
 
     def _use_project_crs(self):
-        from qgis.core import QgsProject
         if self._downloaded_project is None:
             return
         declared = project_crs(self._downloaded_project)
@@ -534,16 +639,7 @@ class LithicaDriveDock(QDockWidget):
             dialog = ProjectMaterialsDialog(self._downloaded_project, self.tr, self)
             dialog.exec()
         except Exception as error:
-            self.status.setText(str(error))
-
-    def clear_cache(self):
-        self.cache.clear_path(self.cache.root)
-        self.cache.root.mkdir(parents=True, exist_ok=True)
-        self._downloaded_project = None
-        self._update_crs_summary()
-        self.materials_button.setEnabled(False)
-        self.materials_project.setText(self.tr.text("download_for_materials"))
-        self.status.setText(self.tr.text("ready"))
+            self._error(error)
 
     def show_about_dialog(self):
         dialog = AboutDialog(self, self.plugin_dir, self.tr)

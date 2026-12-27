@@ -105,7 +105,18 @@ class DriveClient:
             )
         return sorted(result, key=lambda item: item.modified_time, reverse=True)
 
-    def download(self, access_token: str, file: ProjectFile, target: Path) -> Path:
+    def account_email(self, access_token: str) -> str:
+        request = urllib.request.Request(
+            "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        try:
+            with self._opener(request, timeout=min(self._timeout, 8)) as response:
+                return json.loads(response.read()).get("user", {}).get("emailAddress", "")
+        except (OSError, ValueError, AttributeError):
+            return ""
+
+    def download(self, access_token: str, file: ProjectFile, target: Path, progress=None) -> Path:
         url = f"https://www.googleapis.com/drive/v3/files/{file.id}?alt=media"
         request = urllib.request.Request(
             url, headers={"Authorization": f"Bearer {access_token}"}, method="GET"
@@ -120,6 +131,8 @@ class DriveClient:
                         if not chunk:
                             break
                         output.write(chunk)
+                        if progress:
+                            progress(output.tell(), file.size)
         except (OSError, urllib.error.HTTPError) as error:
             target.unlink(missing_ok=True)
             raise DriveError(f"Drive download failed: {error}") from error

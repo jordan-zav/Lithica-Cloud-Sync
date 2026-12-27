@@ -19,6 +19,8 @@ import json
 import sqlite3
 from contextlib import closing
 
+from .models import LayerError
+
 
 def project_crs(extracted):
     """Read the project's display CRS separately from each layer's storage CRS."""
@@ -100,7 +102,7 @@ def undefined_native_crs(extracted):
             return {name for name, identity, definition in rows
                     if identity in (None, -1, 0) or not definition or definition.strip().lower() == "undefined"}
     except sqlite3.Error as error:
-        raise RuntimeError("Cannot validate the stored GeoPackage layer CRS") from error
+        raise LayerError("Cannot validate the stored GeoPackage layer CRS") from error
 
 
 def restore_embedded_svg_fills(layer):
@@ -169,7 +171,7 @@ def open_project_layers(iface, extracted, raster_cache=None):
     path_str = str(Path(extracted.geopackage))
     ogr = QgsProviderRegistry.instance().providerMetadata("ogr")
     if ogr is None:
-        raise RuntimeError("QGIS OGR provider is unavailable")
+        raise LayerError("QGIS OGR provider is unavailable")
     undefined_crs = undefined_native_crs(extracted)
 
     sub_layers = ogr.querySublayers(path_str)
@@ -179,18 +181,18 @@ def open_project_layers(iface, extracted, raster_cache=None):
         for sub in sub_layers:
             vlayer = QgsVectorLayer(sub.uri(), sub.name(), "ogr")
             if not vlayer.isValid():
-                raise RuntimeError(f"Cannot open GeoPackage layer: {sub.name()}")
+                raise LayerError(f"Cannot open GeoPackage layer: {sub.name()}")
             layers_to_add.append(vlayer)
     else:
         # Fallback if no sublayers are returned
         layer = QgsVectorLayer(path_str, extracted.project_name, "ogr")
         if not layer.isValid():
-            raise RuntimeError(f"No valid layers found in {extracted.geopackage.name}")
+            raise LayerError(f"No valid layers found in {extracted.geopackage.name}")
         layers_to_add.append(layer)
 
     for layer in layers_to_add:
         if layer.isSpatial() and (not layer.crs().isValid() or layer.name() in undefined_crs):
-            raise RuntimeError(f"{layer.name()}: invalid or missing layer CRS in GeoPackage")
+            raise LayerError(f"{layer.name()}: invalid or missing layer CRS in GeoPackage")
 
     from .rasters import load_mapper_rasters
     raster_layers, raster_issues = load_mapper_rasters(extracted, raster_cache)
@@ -243,9 +245,49 @@ def open_project_layers(iface, extracted, raster_cache=None):
     if iface and layers_to_add:
         iface.setActiveLayer(layers_to_add[0])
         if group.customProperty("lithica/pendingRasterCount", 0) and hasattr(iface, "messageBar"):
-            from qgis.core import QgsSettings
-            from .i18n import Translator
-            tr = Translator(QgsSettings().value("LithicaDriveSync/language", "en"))
+            from .i18n import current_translator
+            tr = current_translator()
             iface.messageBar().pushWarning("Lithica Cloud Sync", tr.text("pending_rasters").format(
                 count=group.customProperty("lithica/pendingRasterCount", 0)))
     return layers_to_add
+
+
+def active_project_ids(cache):
+    """Protect plugin groups and manually loaded files under the cache root."""
+    from qgis.core import QgsProject
+
+    active = set()
+    for layer in QgsProject.instance().mapLayers().values():
+        identity = layer.customProperty("lithica/projectId", "")
+        if identity:
+            active.add(identity)
+        source = layer.source().split("|", 1)[0]
+        if source and Path(source).is_absolute():
+            try:
+                relative = Path(source).resolve().relative_to(cache.root)
+            except (OSError, ValueError):
+                continue
+            if relative.parts:
+                active.add(relative.parts[0])
+    return active
+
+
+def zoom_to_layers(canvas, layers):
+    from qgis.core import QgsCoordinateTransform, QgsProject, QgsRectangle
+
+    destination = canvas.mapSettings().destinationCrs()
+    extent = QgsRectangle()
+    for layer in layers:
+        if not layer.isSpatial() or (hasattr(layer, "featureCount") and layer.featureCount() == 0):
+            continue
+        transform = QgsCoordinateTransform(layer.crs(), destination, QgsProject.instance())
+        bounds = layer.extent()
+        if bounds.isNull():
+            continue
+        if bounds.isEmpty():
+            bounds.grow(0.00001 if layer.crs().isGeographic() else 1.0)
+        extent.combineExtentWith(transform.transformBoundingBox(bounds))
+    if not extent.isEmpty():
+        extent.scale(1.12)
+        canvas.setExtent(extent)
+        canvas.refresh()

@@ -18,6 +18,10 @@ from datetime import datetime
 from pathlib import Path
 
 
+class LayerError(RuntimeError):
+    """A layer of the backup cannot be opened safely."""
+
+
 @dataclass(frozen=True)
 class ProjectFile:
     id: str

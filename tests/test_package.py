@@ -28,7 +28,7 @@ def test_package_uses_portable_zip_paths(tmp_path):
         releases_root
         / "CloudSync"
         / "qgis"
-        / "Lithica Cloud Sync-2.0.4.zip"
+        / "Lithica Cloud Sync-2.1.0.zip"
     )
 
     with zipfile.ZipFile(target) as package:

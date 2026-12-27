@@ -15,7 +15,10 @@
 
 import json
 import shutil
+from datetime import datetime
 from pathlib import Path
+
+from .models import ExtractedProject, ProjectFile
 
 from .paths import filesystem_path
 
@@ -33,7 +36,10 @@ class ProjectCache:
         safe = "".join(c for c in project_id if c.isalnum() or c in "._-")
         if not safe or safe != project_id or safe in (".", ".."):
             raise CacheError("Invalid project id")
-        return self.root / safe
+        folder = self.root / safe
+        if folder.resolve() != folder:
+            raise CacheError("Cache folder is redirected")
+        return folder
 
     def prepare_pending(self, project_id: str) -> Path:
         pending = self.project_root(project_id) / "pending"
@@ -74,7 +80,9 @@ class ProjectCache:
         if resolved != self.root and self.root not in resolved.parents:
             raise CacheError("Refusing to clear a path outside cache")
         if resolved.exists():
-            shutil.rmtree(filesystem_path(resolved), ignore_errors=True)
+            if resolved == self.root:
+                raise CacheError("Clear individual projects only")
+            shutil.rmtree(filesystem_path(resolved))
 
     def project_names(self) -> dict[str, str]:
         """Resolve private Drive metadata from already downloaded manifests."""
@@ -91,3 +99,47 @@ class ProjectCache:
             except (OSError, ValueError, AttributeError):
                 continue
         return names
+
+    def inventory(self):
+        """Read complete copies only, including the 2.0.4 cache format."""
+        copies = {}
+        for state_file in self.root.glob("*/state.json"):
+            try:
+                folder = self.project_root(state_file.parent.name)
+                root = folder / "current"
+                if root.resolve() != root:
+                    continue
+                state = json.loads(state_file.read_text(encoding="utf-8"))
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                product = manifest.get("product", "explorer").strip().lower()
+                if product not in ("mapper", "explorer") or manifest["projectId"] != folder.name:
+                    continue
+                gpkg = root / ("map.gpkg" if product == "mapper" else "observations.gpkg")
+                if not gpkg.is_file() or gpkg.resolve() != gpkg:
+                    continue
+                name = manifest["projectName"].strip()
+                file = ProjectFile(
+                    state["driveFileId"], name + ".zip",
+                    datetime.fromisoformat(state["modifiedTime"].replace("Z", "+00:00")),
+                    int(state.get("size", 0)), state.get("md5Checksum"), product, name, folder.name,
+                )
+                copies[file.id] = (file, ExtractedProject(folder.name, name, root, gpkg, product))
+            except (OSError, KeyError, ValueError, TypeError, AttributeError):
+                continue
+        return copies
+
+    def removable(self, protected):
+        for _, project in self.inventory().values():
+            if project.project_id in protected:
+                continue
+            folder = project.root.parent
+            if (folder / "pending").exists() or (folder / "previous").exists():
+                continue
+            yield project
+
+    def remove_copy(self, project):
+        folder = self.project_root(project.project_id)
+        if folder / "current" != project.root or project.root.resolve() != project.root:
+            raise CacheError("Unexpected project location")
+        self.clear_path(project.root)
+        (folder / "state.json").unlink(missing_ok=True)

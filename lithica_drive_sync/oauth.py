@@ -126,7 +126,13 @@ def refresh_access_token(
 class LoginSession:
     """One browser authorization, with a loopback listener ready before navigation."""
 
-    def __init__(self, config: OAuthConfig, timeout: int = 180):
+    def __init__(
+        self, config: OAuthConfig, timeout: int = 180,
+        done_text: str = "Authorization completed. You may return to QGIS.",
+        failed_text: str = "Authorization failed. You may return to QGIS.",
+    ):
+        self.done_text = done_text
+        self.failed_text = failed_text
         self.verifier, challenge = create_pkce_pair()
         self.state = secrets.token_urlsafe(32)
         self.cancelled = Event()
@@ -153,11 +159,11 @@ class LoginSession:
                     return
                 try:
                     session.code = parse_callback(self.path, session.state)
-                    body = b"Authorization completed. You may return to QGIS."
+                    body = session.done_text.encode("utf-8")
                     self.send_response(200)
                 except OAuthError as error:
                     session.error = error
-                    body = b"Authorization failed. You may return to QGIS."
+                    body = session.failed_text.encode("utf-8")
                     self.send_response(400)
                 session.received.set()
                 self.send_header("Content-Type", "text/plain; charset=utf-8")

@@ -33,7 +33,7 @@ class SyncService:
         self.cache = cache
 
     def download_project(
-        self, access_token: str, remote: ProjectFile
+        self, access_token: str, remote: ProjectFile, *, progress=None, protected=()
     ) -> ExtractedProject:
         expected_id = remote.project_id
         if not expected_id and remote.name.startswith(PROJECT_PREFIX) and remote.name.endswith(".zip"):
@@ -45,17 +45,29 @@ class SyncService:
         canonical_pending = None
         zip_path = pending / "project.zip"
         try:
-            self.drive_client.download(access_token, remote, zip_path)
+            if progress:
+                self.drive_client.download(access_token, remote, zip_path, progress=progress)
+                progress(zip_path.stat().st_size, remote.size, "validating")
+            else:
+                self.drive_client.download(access_token, remote, zip_path)
             if remote.md5_checksum:
                 # Use usedforsecurity=False for Bandit scanner, and # nosec just in case
-                actual = hashlib.md5(zip_path.read_bytes()).hexdigest()  # nosec
+                checksum = hashlib.md5(usedforsecurity=False)
+                with zip_path.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        checksum.update(chunk)
+                actual = checksum.hexdigest()
                 if actual.lower() != remote.md5_checksum.lower():
-                    raise SyncError("Downloaded file checksum does not match Drive")
+                    raise SyncError("download_error")
             extracted = validate_and_extract(zip_path, pending / "content")
             if expected_id and extracted.project_id != expected_id:
                 raise SyncError("Project identity does not match the Drive filename")
             if extracted.product != remote.source_product:
                 raise SyncError("Project product does not match the Drive folder")
+            if extracted.project_id in protected:
+                raise SyncError("project_in_use")
+            if progress:
+                progress(remote.size, remote.size, "saving")
             zip_path.unlink(missing_ok=True)
             content = pending / "content"
             canonical_pending = (pending if extracted.project_id == staging_id
@@ -70,6 +82,7 @@ class SyncService:
                 extracted.project_id,
                 {
                     "driveFileId": remote.id,
+                    "size": remote.size,
                     "modifiedTime": remote.modified_time.isoformat(),
                     "md5Checksum": remote.md5_checksum,
                     "projectName": extracted.project_name,
