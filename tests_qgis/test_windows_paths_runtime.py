@@ -57,9 +57,8 @@ def main():
             assert not reader.read().isNull()
             del reader  # Qt holds the source file open for the reader's lifetime.
             dialog = ProjectMaterialsDialog(project, Translator("es"))
-            dialog.tree.setCurrentItem(dialog.tree.topLevelItem(1).child(0).child(0))
-            assert not dialog.preview.pixmap().isNull()
-            assert dialog.open_button.isEnabled()
+            assert len(dialog.tiles) == 1 and dialog.tiles[0].isEnabled()
+            assert dialog._safe(attachment) is not None
             dialog.close()
             del dialog
             # Cache replacement must also remove old long-path media safely.

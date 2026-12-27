@@ -15,6 +15,11 @@
 
 TEXT = {
     "en": {
+        "stations": "Stations",
+        "drawings": "Drawn geometries",
+        "project": "Project",
+        "manifest": "Backup information",
+        "view_original": "View original",
         "disk_full": "Not enough disk space. Free space and try again.",
         "mismatch": "The backup does not match its name or folder in Drive. Sync it again from the app.",
         "cache_error": "The local cache folder cannot be used safely. Check the plugin profile folder.",
@@ -145,6 +150,11 @@ TEXT = {
         "attachment_open_failed": "Could not open the attachment. Check the default application.",
     },
     "es": {
+        "stations": "Estaciones",
+        "drawings": "Geometrías dibujadas",
+        "project": "Proyecto",
+        "manifest": "Información del respaldo",
+        "view_original": "Ver original",
         "disk_full": "No hay espacio suficiente en el disco. Libera espacio y reintenta.",
         "mismatch": "La copia no coincide con su nombre o carpeta en Drive. Sincronízala de nuevo desde la app.",
         "cache_error": "La carpeta de caché local no se puede usar con seguridad. Revisa el perfil del complemento.",

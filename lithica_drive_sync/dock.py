@@ -268,6 +268,8 @@ class LithicaDriveDock(QDockWidget):
             self.language.addItem(label, key)
         self.language.setCurrentIndex(self.language.findData(language_mode(self.settings)))
         self.language.currentIndexChanged.connect(self._change_language)
+        self.language.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.language.setMinimumContentsLength(8)
         controls.addWidget(self.language)
         self.zoom = QCheckBox(self.tr.text("zoom"))
         self.zoom.setChecked(self.settings.value("LithicaDriveSync/zoom", True, type=bool))
@@ -532,7 +534,7 @@ class LithicaDriveDock(QDockWidget):
         self.picker.source.setCurrentIndex(0)
 
     def _project_downloaded(self, result):
-        from .materials import media_kind, project_files
+        from .materials import summary
 
         self._reload_inventory()
         layers = open_project_layers(self.iface, result)
@@ -544,12 +546,8 @@ class LithicaDriveDock(QDockWidget):
                 self.settings.setValue("LithicaDriveSync/recent", history)
                 self.picker.history = history
                 break
-        files = [name for name, _ in project_files(result.root)
-                 if name not in ("manifest.json", "project.json", "observations.json",
-                                 result.geopackage.name)
-                 and not name.startswith(result.geopackage.name + "-")]
-        photos = sum(media_kind(name) == "photo" for name in files)
-        self._summary = dict(layers=len(layers), photos=photos, files=len(files) - photos)
+        photos, files = summary(result.root, result.geopackage.name)
+        self._summary = dict(layers=len(layers), photos=photos, files=files)
         self._show_summary()
         if self.zoom.isChecked():
             try:

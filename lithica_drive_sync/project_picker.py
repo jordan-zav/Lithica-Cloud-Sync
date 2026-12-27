@@ -56,6 +56,10 @@ class ProjectPicker(QWidget):
         self.product.addItem(self.tr.text("all"), "")
         self.product.addItem("Explorer", "explorer")
         self.product.addItem("Mapper", "mapper")
+        # Long entries must not force the dock wider than the user made it.
+        for combo in (self.source, self.product):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
         filters.addWidget(self.source, 1)
         filters.addWidget(self.product, 1)
         layout.addLayout(filters)
@@ -66,7 +70,7 @@ class ProjectPicker(QWidget):
         self.items = QListWidget()
         self.items.setMinimumHeight(108)
         self.items.setMaximumHeight(190)
-        self.items.setAlternatingRowColors(True)
+        self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.items.setTextElideMode(Qt.TextElideMode.ElideRight)
         layout.addWidget(self.items)
         self.empty = QLabel()

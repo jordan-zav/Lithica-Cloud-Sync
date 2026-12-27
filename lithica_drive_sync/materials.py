@@ -25,6 +25,9 @@ MAX_JSON_BYTES = 16 * 1024 * 1024
 IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif"}
 VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv", ".3gp"}
 AUDIO_TYPES = {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac", ".amr"}
+# Bookkeeping written by the apps; not material the user attached.
+DATA_FILES = {"manifest.json", "project.json", "observations.json", "layers.json", "layer_styles.json",
+              "layer_geometries.json", "offline_areas.json", "packages.json"}
 MEDIA_PATH_KEYS = (
     "archiveOriginalAssetPath",
     "archiveStampedAssetPath",
@@ -103,6 +106,46 @@ def media_references(root: Path, observation: dict):
         if not found_reference:
             # Old phone filePath values are not portable; do not try to open them.
             yield "archiveAssetPath", str(photo.get("fileName") or photo.get("id") or "?"), None, photo
+
+
+def media_items(root: Path, observation: dict):
+    """One entry per recording; the stamped photo is shown and the original kept."""
+    items = {}
+    for key, relative, path, record in media_references(root, observation):
+        item = items.setdefault(id(record), {"record": record, "assets": {}})
+        item["assets"][key] = (relative, path)
+    for item in items.values():
+        assets = item["assets"]
+        shown = next((assets[key] for key in ("archiveStampedAssetPath", "archiveAssetPath",
+                                              "archiveOriginalAssetPath")
+                      if key in assets and assets[key][1] is not None), next(iter(assets.values())))
+        original = assets.get("archiveOriginalAssetPath", assets.get("archiveAssetPath"))
+        yield {
+            "kind": media_kind(shown[0], item["record"]),
+            "name": shown[0].rsplit("/", 1)[-1],
+            "path": shown[1],
+            "original": original[1] if original and original[1] != shown[1] else None,
+            "references": [relative for relative, _ in assets.values()],
+            "record": item["record"],
+        }
+
+
+def attachment_files(root: Path, geopackage_name: str, observations):
+    """Files of the backup that are neither app data nor a station recording."""
+    recorded = {relative for observation in observations
+                for entry in media_items(root, observation) for relative in entry["references"]}
+    for relative, path in project_files(root):
+        if (relative not in recorded and relative not in DATA_FILES
+                and not relative.startswith(geopackage_name)):
+            yield relative, path
+
+
+def summary(root: Path, geopackage_name: str) -> tuple[int, int]:
+    """Recorded photos (stamped and original count once) and other attachments."""
+    observations = read_materials(root)["observations"]
+    photos = sum(entry["kind"] == "photo" and entry["path"] is not None
+                 for observation in observations for entry in media_items(root, observation))
+    return photos, sum(1 for _ in attachment_files(root, geopackage_name, observations))
 
 
 def project_files(root: Path):

@@ -54,7 +54,7 @@ Consulta el texto completo en [LICENSE](LICENSE). Las versiones anteriores conse
 4. Selecciona un proyecto y pulsa Descargar y abrir. El botón cambia a Abrir copia local si ya tienes la misma versión, o a Actualizar y abrir si Drive tiene una más reciente.
 5. Las capas aparecen bajo el grupo Lithica Explorer o Lithica Mapper.
 6. El panel resume SRC, capas, fotografías y adjuntos del último proyecto abierto. Pulsa Ver datos de adquisición y adjuntos para consultarlos.
-7. Selecciona una estación para ver sus campos y adjuntos. Las fotos se amplían con zoom; videos y audios se abren en un reproductor o, si el equipo no admite el formato, en la aplicación predeterminada.
+7. Elige una estación: sus fotos, videos y audios aparecen arriba y los datos tomados en el punto debajo. Las fotos se amplían con zoom; videos y audios se abren en un reproductor o, si el equipo no admite el formato, en la aplicación predeterminada.
 
 El nombre real de un proyecto puede no estar disponible hasta descargarlo; mientras tanto se muestra una referencia corta. Para actualizar un proyecto, retira primero sus capas del mapa.
 

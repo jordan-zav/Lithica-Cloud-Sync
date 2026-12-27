@@ -85,3 +85,16 @@ def test_large_or_wrong_shape_observation_json_is_reported(tmp_path, monkeypatch
 ])
 def test_file_category_uses_media_extension_and_record_type(filename, record, expected):
     assert media_kind(filename, record) == expected
+
+
+def test_summary_counts_recordings_once_and_skips_app_data(tmp_path):
+    import json
+
+    from lithica_drive_sync.materials import summary
+
+    for name in ("original.jpg", "stamped.jpg", "report.pdf", "layers.json", "map.gpkg", "map.gpkg-wal"):
+        (tmp_path / name).write_bytes(b"x")
+    (tmp_path / "observations.json").write_text(json.dumps([{"photos": [{
+        "archiveOriginalAssetPath": "original.jpg", "archiveStampedAssetPath": "stamped.jpg"}]}]),
+        encoding="utf-8")
+    assert summary(tmp_path, "map.gpkg") == (1, 1)

@@ -12,6 +12,7 @@
 - Lista de proyectos con buscador, filtros Explorer y Mapper, nombre, fecha, tamaño y estado de cada copia.
 - Barra de progreso con porcentaje y tamaño, y botón Cancelar durante la descarga.
 - Resumen del proyecto abierto: nombre, SRC, capas, fotografías y otros adjuntos.
+- Visor de material por estación: fotos, videos y audios junto a los datos tomados en el punto; las geometrías dibujadas y los demás archivos van aparte.
 - Configuración desplegable: idioma, zoom automático, limpieza de caché y diagnóstico.
 - Colores de la marca y paleta de QGIS en el resto, para temas claros y oscuros.
 
@@ -23,6 +24,8 @@
 - Zoom automático al proyecto, desactivable.
 
 ### Correcciones
+- Los puntos de observación con el estilo por defecto de Explorer se muestran con un marcador visible; los estilos personalizados se respetan y el GeoPackage no cambia.
+- El panel ya no se corta al estrecharlo ni muestra filas alternas de color.
 - Descargar, renovar el acceso y consultar Drive se ejecutan fuera de la interfaz.
 - Desactivar o recargar el complemento cancela la descarga pendiente y libera la caché.
 - Una descarga fallida o cancelada conserva la copia anterior.

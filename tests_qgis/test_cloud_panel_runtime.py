@@ -24,7 +24,7 @@ def main():
         QgsVectorFileWriter, QgsPointXY, Qgis,
     )
     from qgis.gui import QgsMapCanvas
-    from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
+    from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox, QWidget
     from qgis.PyQt.QtTest import QTest
     from qgis.PyQt.QtGui import QColor, QFont, QPalette
     from lithica_drive_sync import dock
@@ -85,6 +85,8 @@ def main():
                     "projectName": "Trabajo " + product, "crsCode": "EPSG:4326",
                 }))
                 archive.writestr("assets/photo.jpg", b"placeholder")
+                archive.writestr("observations.json", json.dumps([
+                    {"photos": [{"archiveAssetPath": "assets/photo.jpg"}]}]))
             data = (root / "copy.zip").read_bytes()
             payloads[product] = data
             files.append(ProjectFile(product, "lithica-project-" + product + ".zip",
@@ -183,6 +185,15 @@ def main():
                 assert panel.grab().save(str(Path(shots) / f"panel-{name}.png"))
                 overflow = panel.widget().horizontalScrollBar().maximum()
                 assert overflow == 0, f"panel needs horizontal scrolling: {overflow}px"
+                for advanced in (False, True):
+                    panel.advanced.setChecked(advanced)
+                    panel.resize(290, 1040)
+                    QTest.qWait(150)
+                    overflow = panel.widget().horizontalScrollBar().maximum()
+                    wide = sorted(((w.minimumSizeHint().width(), type(w).__name__) for w in
+                                   panel.widget().widget().findChildren(QWidget)), reverse=True)[:6]
+                    assert overflow == 0, f"narrow panel overflows {overflow}px: {wide}"
+                panel.advanced.setChecked(False)
 
         # Unloading during a download cancels it and frees the cache.
         panel._projects_loaded(files)

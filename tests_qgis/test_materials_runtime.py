@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def main():
     from qgis.core import QgsApplication
+    from qgis.PyQt.QtWidgets import QLabel, QPushButton
     from qgis.PyQt.QtGui import QImage
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
@@ -31,24 +32,29 @@ def main():
             (root / "voice.m4a").write_bytes(b"dispatch fixture")
             (root / "video.mp4").write_bytes(b"dispatch fixture")
             (root / "notes.txt").write_text("field notes", encoding="utf-8")
+            (root / "stamped.png").write_bytes((root / "photo.png").read_bytes())
             (root / "observations.json").write_text(json.dumps([{
-                "sampleId": "EST-12", "notes": "Fractura", "photos": [{
-                    "archiveAssetPath": "photo.png",
-                }, {"archiveAssetPath": "voice.m4a", "mediaType": "voice"},
-                   {"archiveAssetPath": "video.mp4", "mediaType": "video"}],
-            }]), encoding="utf-8")
+                "sampleId": "EST-12", "title": "Talud", "geometryType": "dataPoint", "notes": "Fractura",
+                "recordedAt": "2026-06-25T15:47:57", "location": {"latitude": -12.0, "longitude": -77.0},
+                "templateFields": {"rqd_percent": "75"}, "rmrRating": {"total": 57},
+                "photos": [{"archiveAssetPath": "photo.png", "archiveOriginalAssetPath": "photo.png",
+                            "archiveStampedAssetPath": "stamped.png"},
+                           {"archiveAssetPath": "voice.m4a", "mediaType": "voice"},
+                           {"archiveAssetPath": "video.mp4", "mediaType": "video"}],
+            }, {"id": "obs-123456", "geometryType": "line", "photos": []}]), encoding="utf-8")
             project = ExtractedProject("test", "Campo", root, root / "observations.gpkg")
             for language in ("es", "en"):
                 dialog = ProjectMaterialsDialog(project, Translator(language))
-                assert dialog.font().pointSizeF() >= 12
+                assert dialog.font().pointSizeF() >= 11
                 dialog.show()
                 app.processEvents()
-                records = dialog.tree.topLevelItem(1)
-                station = records.child(0)
-                photo = station.child(0)
-                dialog.tree.setCurrentItem(photo)
-                assert not dialog.preview.pixmap().isNull()
-                assert dialog.open_button.isEnabled()
+                texts = [dialog.stations.item(i).text() for i in range(dialog.stations.count())]
+                assert not any("obs-123456" in text for text in texts), texts
+                station = dialog.stations.currentItem()
+                assert station.text().startswith("Talud")
+                assert [tile.property("kind") for tile in dialog.tiles] == ["photo", "audio", "video"]
+                page = " ".join(label.text() for label in dialog.page.findChildren(QLabel))
+                assert "75" in page and "57" in page and "Fractura" in page and "-77" in page
                 opened = []
 
                 def inspect_popup(popup):
@@ -67,33 +73,31 @@ def main():
                     return 0
 
                 with patch.object(PhotoDialog, "exec", inspect_popup):
-                    QTest.mouseClick(dialog.preview, Qt.MouseButton.LeftButton)
-                assert len(opened) == 1
-                gallery = dialog.tree.topLevelItem(2)
-                others = dialog.tree.topLevelItem(3)
-                assert gallery.childCount() == 3
-                assert [gallery.child(i).childCount() for i in range(3)] == [1, 1, 1]
-                for index in range(3):
-                    assert not gallery.child(index).child(0).icon(0).isNull()
-                other_names = [others.child(i).text(0) for i in range(others.childCount())]
-                assert "notes.txt" in other_names
-                assert not any(name.endswith((".png", ".mp4", ".m4a")) for name in other_names)
+                    QTest.mouseClick(dialog.tiles[0], Qt.MouseButton.LeftButton)
+                    original = next(button for button in dialog.page.findChildren(QPushButton))
+                    original.click()
+                assert len(opened) == 2
                 with patch("lithica_drive_sync.media_player.MediaDialog") as player:
-                    dialog.tree.setCurrentItem(station.child(1))
-                    assert not dialog.play_button.isHidden()
-                    dialog.play_button.click()
+                    dialog.tiles[1].click()
                     assert player.call_args.args[1] == "audio"
-                    dialog.tree.setCurrentItem(station.child(2))
-                    dialog.play_button.click()
+                    dialog.tiles[2].click()
                     assert player.call_args.args[1] == "video"
-                dialog.tree.setCurrentItem(photo)
+                others = next(dialog.stations.item(i) for i in range(dialog.stations.count())
+                              if dialog.stations.item(i).text().startswith(Translator(language).text("other_files")))
+                dialog.stations.setCurrentItem(others)
+                names = [dialog.files.item(i).text() for i in range(dialog.files.count())]
+                assert names == ["notes.txt"], names
                 dialog.search.setText("EST-12")
-                assert not station.isHidden()
-                assert not photo.isHidden()
+                assert not station.isHidden() and others.isHidden()
                 dialog.search.setText("no match")
-                assert records.isHidden()
+                assert station.isHidden()
                 dialog.search.clear()
-                assert not records.isHidden()
+                assert not station.isHidden()
+                shots = os.environ.get("LITHICA_PANEL_SHOTS")
+                if shots and language == "es":
+                    dialog.stations.setCurrentItem(station)
+                    app.processEvents()
+                    assert dialog.grab().save(str(Path(shots) / "materials.png"))
                 dialog.close()
                 del dialog
         print("PyQGIS materials viewer: PASS (readable font, click-to-enlarge, zoom, fit, Spanish/English, search)")

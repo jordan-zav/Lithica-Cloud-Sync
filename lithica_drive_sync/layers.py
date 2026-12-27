@@ -145,6 +145,35 @@ def restore_embedded_svg_fills(layer):
     return repaired
 
 
+def style_observation_points(layer):
+    """Show observation points as markers instead of the faint export default.
+
+    Explorer draws observations with its own map marker and writes only the
+    default translucent layer symbol. Symbols the user customised are kept.
+    """
+    from qgis.core import QgsRenderContext, QgsVectorLayer
+    from qgis.PyQt.QtGui import QColor
+
+    if not isinstance(layer, QgsVectorLayer) or layer.fields().indexOf("observation_id") < 0:
+        return 0
+    renderer = layer.renderer()
+    if renderer is None:
+        return 0
+    changed = 0
+    for symbol in renderer.symbols(QgsRenderContext()):
+        if symbol.symbolLayerCount() != 1 or symbol.symbolLayer(0).layerType() != "SimpleMarker":
+            continue
+        marker = symbol.symbolLayer(0)
+        if marker.fillColor().getRgb() != (124, 77, 50, 102):
+            continue
+        marker.setColor(QColor("#c8662f"))
+        marker.setStrokeColor(QColor("#ffffff"))
+        marker.setStrokeWidth(0.8)
+        marker.setSize(5.0)
+        changed += 1
+    return changed
+
+
 def open_project_layers(iface, extracted, raster_cache=None):
     from qgis.core import QgsLayerTreeGroup, QgsProject, QgsProviderRegistry, QgsVectorLayer
 
@@ -230,6 +259,7 @@ def open_project_layers(iface, extracted, raster_cache=None):
     for layer in layers_to_add:
         if isinstance(layer, QgsVectorLayer):
             restore_embedded_svg_fills(layer)
+            style_observation_points(layer)
         layer.setCustomProperty("lithica/projectId", extracted.project_id)
         layer.setCustomProperty("lithica/product", extracted.product)
         project.addMapLayer(layer, False)
