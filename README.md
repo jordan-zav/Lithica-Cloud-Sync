@@ -84,7 +84,7 @@ La georreferenciación por malla poligonal todavía no se importa automáticamen
 
 ## Seguridad
 
-El plugin no incluye credenciales privadas ni cuentas de servicio. La autorización se realiza mediante OAuth 2.0 y se almacena usando el sistema de autenticación de QGIS.
+El plugin no incluye credenciales privadas ni cuentas de servicio. La autorización se realiza mediante OAuth 2.0. La sesión se conserva hasta pulsar Desconectar: en Windows se guarda cifrada para el usuario del equipo, sin contraseña maestra; en otros sistemas se usa la base de autenticación de QGIS.
 
 Los archivos descargados se validan antes de extraerse. Se rechazan rutas inseguras, enlaces simbólicos, esquemas desconocidos y archivos que excedan los límites configurados.
 

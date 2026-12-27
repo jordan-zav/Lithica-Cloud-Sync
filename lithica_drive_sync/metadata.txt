@@ -34,6 +34,7 @@ changelog=2.1.0
   - Offline local copies, recent projects, update detection and auto zoom.
   - Project materials by station: photos, videos and audio next to the field data.
   - Visible marker for Explorer observation points; clear cache removes every downloaded copy.
+  - Windows keeps the Google sign-in, encrypted for your user, without a master password.
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=Jordan Zavaleta

@@ -22,6 +22,7 @@
 - Detección de versiones nuevas en Drive; los archivos idénticos no se descargan otra vez.
 - Limpiar caché pide confirmación, quita del mapa las capas abiertas y borra todas las copias descargadas.
 - Zoom automático al proyecto, desactivable.
+- En Windows la sesión de Google se conserva entre aperturas de QGIS sin contraseña maestra, cifrada para el usuario del equipo.
 
 ### Correcciones
 - Los puntos de observación con el estilo por defecto de Explorer se muestran con un marcador visible; los estilos personalizados se respetan y el GeoPackage no cambia.
