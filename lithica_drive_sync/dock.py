@@ -34,7 +34,7 @@ from qgis.core import QgsApplication, QgsTask
 
 from .cache import ProjectCache
 from .catalog import ProjectCatalog, display_name, with_cached_names
-from .config import load_oauth_config
+from .config import ConfigError, load_oauth_config
 from .credential_store import QgisCredentialStore
 from .drive_client import DriveClient
 from .flows import connect_and_list
@@ -158,6 +158,8 @@ class LithicaDriveDock(QDockWidget):
         layout_account = QVBoxLayout(group_account)
         layout_account.setSpacing(8)
         self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setObjectName("statusLabel")
         layout_account.addWidget(self.status)
 
@@ -281,8 +283,10 @@ class LithicaDriveDock(QDockWidget):
             self.credentials.save(token)
         return token.access_token
 
-    def _run_task(self, description, operation, completed):
+    def _run_task(self, description, operation, completed, busy_message=None):
         self._set_busy(True)
+        if busy_message:
+            self.status.setText(busy_message)
 
         def execute(task):
             return operation()
@@ -290,6 +294,7 @@ class LithicaDriveDock(QDockWidget):
         def finished(exception, result=None):
             self._set_busy(False)
             if exception:
+                self._update_connection()
                 self.status.setText(str(exception))
                 return
             try:
@@ -303,14 +308,16 @@ class LithicaDriveDock(QDockWidget):
         QgsApplication.taskManager().addTask(task)
 
     def connect_drive(self):
+        try:
+            config = self._oauth_config()
+        except ConfigError:
+            self.status.setText(self.tr.text("oauth_missing"))
+            return
         self._run_task(
             self.tr.text("task_oauth"),
-            lambda: connect_and_list(
-                authorize_interactive,
-                self._oauth_config(),
-                self.drive,
-            ),
+            lambda: connect_and_list(authorize_interactive, config, self.drive),
             self._connected,
+            busy_message=self.tr.text("oauth_sign_in"),
         )
 
     def _connected(self, result):
