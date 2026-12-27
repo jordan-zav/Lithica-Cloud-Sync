@@ -60,7 +60,7 @@ El nombre real de un proyecto puede no estar disponible hasta descargarlo; mient
 
 ### Copias locales y caché
 
-Las copias se guardan en la carpeta del complemento dentro del perfil de QGIS y se pueden abrir sin conexión. Limpiar caché, en Configuración, pide confirmación y conserva los proyectos con capas abiertas. Las ediciones hechas sobre una copia local se pierden al actualizarla o borrarla, y nunca se envían a las apps.
+Las copias se guardan en la carpeta del complemento dentro del perfil de QGIS y se pueden abrir sin conexión. Limpiar caché, en Configuración, pide confirmación, quita del mapa las capas de las copias y borra todo lo descargado; los archivos de Google Drive no se tocan. Las ediciones hechas sobre una copia local se pierden al actualizarla o borrarla, y nunca se envían a las apps.
 
 El visor de material no modifica las observaciones. Los archivos que no se incluyeron en el respaldo no se pueden recuperar. En respaldos de Mapper sin observations.json se muestra la información del proyecto y los archivos incluidos.
 

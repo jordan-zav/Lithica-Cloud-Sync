@@ -302,6 +302,22 @@ def active_project_ids(cache):
     return active
 
 
+def remove_project_layers(cache, project_ids):
+    """Take the layers of these cached copies out of the QGIS project."""
+    from qgis.core import QgsProject
+
+    folders = [cache.project_root(identity) for identity in project_ids]
+    doomed = []
+    for layer in QgsProject.instance().mapLayers().values():
+        source = layer.source().split("|", 1)[0]
+        path = Path(source).resolve() if source and Path(source).is_absolute() else None
+        if (layer.customProperty("lithica/projectId", "") in project_ids
+                or (path and any(folder in path.parents for folder in folders))):
+            doomed.append(layer.id())
+    QgsProject.instance().removeMapLayers(doomed)
+    return len(doomed)
+
+
 def zoom_to_layers(canvas, layers):
     from qgis.core import QgsCoordinateTransform, QgsProject, QgsRectangle
 

@@ -17,7 +17,7 @@ from concurrent.futures import CancelledError
 from datetime import datetime
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QEvent, QLockFile, QTimer, Qt, QUrl
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QLockFile, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (
     QApplication,
@@ -47,7 +47,10 @@ from .credential_store import QgisCredentialStore
 from .drive_client import DriveClient
 from .flows import Transfer, login_and_list, submit
 from .i18n import LANGUAGE_KEY, current_translator, language_mode
-from .layers import active_project_ids, open_project_layers, project_crs, pending_raster_count, zoom_to_layers
+from .layers import (
+    active_project_ids, open_project_layers, project_crs, pending_raster_count,
+    remove_project_layers, zoom_to_layers,
+)
 from .materials_dialog import ProjectMaterialsDialog
 from .oauth import LoginSession
 from .sync_service import SyncService
@@ -257,7 +260,6 @@ class LithicaDriveDock(QDockWidget):
         layout.addWidget(group_materials)
 
         self.advanced = QGroupBox(self.tr.text("settings"))
-        self.advanced.setCheckable(True)
         settings_layout = QVBoxLayout(self.advanced)
         options = QWidget()
         controls = QVBoxLayout(options)
@@ -287,9 +289,6 @@ class LithicaDriveDock(QDockWidget):
         self.about_button = QPushButton(self.tr.text("about_button"))
         controls.addWidget(self.about_button)
         settings_layout.addWidget(options)
-        self.advanced.toggled.connect(options.setVisible)
-        self.advanced.toggled.connect(lambda shown: self.advanced.setFlat(not shown))
-        self.advanced.setChecked(False)
         layout.addWidget(self.advanced)
         layout.addStretch()
         body.setStyleSheet(PANEL_STYLE)
@@ -315,7 +314,6 @@ class LithicaDriveDock(QDockWidget):
         old.setParent(None)
         old.deleteLater()
         self._build_ui()
-        self.advanced.setChecked(True)
         self._reload_inventory()
         self.picker.source.setCurrentIndex(source)
         self.picker.product.setCurrentIndex(product)
@@ -572,7 +570,7 @@ class LithicaDriveDock(QDockWidget):
             self._message("cache_busy")
             return
         try:
-            copies = list(self.cache.removable(active_project_ids(self.cache)))
+            copies = list(self.cache.removable(()))
             if not copies:
                 self._message("nothing_clear")
                 return
@@ -583,12 +581,16 @@ class LithicaDriveDock(QDockWidget):
             if QMessageBox.question(self, self.tr.text("clear"), prompt,
                                     buttons.Yes | buttons.No, buttons.No) != buttons.Yes:
                 return
-            active = active_project_ids(self.cache)
+            identities = {copy.project_id for copy in copies}
+            if remove_project_layers(self.cache, identities):
+                self.iface.mapCanvas().refreshAllLayers()
+                # Let QGIS release the files before they are deleted.
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QCoreApplication.processEvents()
             removed = 0
             for copy in copies:
-                if copy.project_id not in active:
-                    self.cache.remove_copy(copy)
-                    removed += 1
+                self.cache.remove_copy(copy)
+                removed += 1
             self._message("clear_done", count=removed)
         except Exception as error:
             self._error(error)

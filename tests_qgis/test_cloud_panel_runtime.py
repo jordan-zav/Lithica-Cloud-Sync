@@ -134,8 +134,10 @@ def main():
         panel.download_button.click()
         wait()
         assert calls == ["mapper", "mapper"]
-        panel.clear_cache()
-        assert len(cache.inventory()) == 1
+        # Declining keeps the copy and its layers.
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+            panel.clear_cache()
+        assert len(cache.inventory()) == 1 and project.mapLayers()
         panel.picker.product.setCurrentIndex(1)
         panel.download_button.click()
         wait()
@@ -153,14 +155,18 @@ def main():
         assert calls == ["mapper", "mapper", "explorer"]
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
             panel.clear_cache()
-        assert len(cache.inventory()) == 1
+        # Everything downloaded goes, including the open copy and its layers.
+        assert not cache.inventory(), panel.status.text()
+        assert not project.mapLayers() and panel._downloaded_project is None
+        assert not list(cache.root.rglob("*.gpkg"))
+        panel._is_connected = True
+        panel._projects_loaded(files)
 
         shots = os.environ.get("LITHICA_PANEL_SHOTS")
         if shots:
             panel.settings.setValue("LithicaDriveSync/languageMode", "es")
             panel.language.setCurrentIndex(0)
             panel.language.setCurrentIndex(1)
-            panel.advanced.setChecked(False)
             panel.picker.source.setCurrentIndex(1)
             project.clear()
             panel.download_button.click()
@@ -178,30 +184,31 @@ def main():
                 # QGIS applies its theme before plugins build their widgets.
                 panel.language.setCurrentIndex(0)
                 panel.language.setCurrentIndex(1)
-                panel.advanced.setChecked(False)
                 panel.picker.source.setCurrentIndex(1)
                 panel.resize(380, 1040)
                 QTest.qWait(200)
                 assert panel.grab().save(str(Path(shots) / f"panel-{name}.png"))
                 overflow = panel.widget().horizontalScrollBar().maximum()
                 assert overflow == 0, f"panel needs horizontal scrolling: {overflow}px"
-                for advanced in (False, True):
-                    panel.advanced.setChecked(advanced)
-                    panel.resize(290, 1040)
-                    QTest.qWait(150)
-                    overflow = panel.widget().horizontalScrollBar().maximum()
-                    wide = sorted(((w.minimumSizeHint().width(), type(w).__name__) for w in
-                                   panel.widget().widget().findChildren(QWidget)), reverse=True)[:6]
-                    assert overflow == 0, f"narrow panel overflows {overflow}px: {wide}"
-                panel.advanced.setChecked(False)
-
+                panel.resize(290, 1040)
+                QTest.qWait(150)
+                assert not panel.clear_button.isHidden()
+                overflow = panel.widget().horizontalScrollBar().maximum()
+                wide = sorted(((w.minimumSizeHint().width(), type(w).__name__) for w in
+                               panel.widget().widget().findChildren(QWidget)), reverse=True)[:6]
+                assert overflow == 0, f"narrow panel overflows {overflow}px: {wide}"
+    
         # Unloading during a download cancels it and frees the cache.
         panel._projects_loaded(files)
         panel._is_connected = True
         store.save(TokenSet("synthetic", datetime.now(timezone.utc) + timedelta(hours=1)))
         project.clear()
         cache_before = set(cache.inventory())
+        panel.picker.source.setCurrentIndex(0)
+        panel.picker.product.setCurrentIndex(0)
         panel.picker.items.setCurrentRow(0)
+        panel._update_buttons()
+        assert panel.picker.selected() is not None
         if panel.picker.local_copy(panel.picker.selected()) is None:
             panel.download_button.click()
             pending = panel._future
